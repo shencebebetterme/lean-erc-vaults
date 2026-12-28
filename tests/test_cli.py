@@ -78,3 +78,13 @@ assert tx[-1] == dict(wallet="997", reserve="1", treasury="2", supply="0",
                       owned="0", result="99", maxWithdraw="0")
 run([dict(quotes, offset=256), dict(quotes, s=str(2**256)), dict(quotes, a="001"),
      dict(quotes, a=101), dict(history, reserve=str(2**256-1))], 2)
+
+admin = json.loads(Path("examples/oz-admin.json").read_text())
+states, = run([admin])
+assert [s["result"] for s in states] == ["0","0","0","62","50","0","0",None,"0","2","99"]
+assert states[7] == dict(states[6], result=None)
+assert (states[7]["reserve"], states[7]["totalAssets"]) == ("125", "100")
+assert (states[3]["totalSupply"], states[3]["outstanding"]) == ("62","125")
+assert states[-1]["alice"]["wallet"] == "100" and states[-1]["bob"]["pendingDeposit"] == "25"
+run([dict(admin, alice=str(2**128)), dict(admin,events=[dict(admin["events"][1], viaOperator=True)])], 2)
+print("OZ snapshots and traces passed")

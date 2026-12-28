@@ -1,3 +1,4 @@
+import Vault.OZ.AdminState
 import Vault.OZ.Execution
 import Lean.Data.Json
 
@@ -56,6 +57,68 @@ def trace (j : Json) : Except String Json := do
     let (ret, t) := execute c s (← toAction (← e.getObjValAs? String "op")) (← word e "amount")
     s := t
     results := results.push (snapshot c s ret)
+  return .arr results
+
+
+open Admin
+
+/-- A bounded test profile keeps the asynchronous state well within word width. -/
+def amount (j : Json) (k : String) : Except String Nat := do
+  let x ← word j k
+  unless x < 2^128 do throw s!"{k} exceeds Admin profile"
+  return x
+
+def adminCall (j : Json) : Except String Call := do
+  match ← j.getObjValAs? String "op" with
+  | "setOperator" => return .setOperator (← j.getObjValAs? Bool "enabled")
+  | "requestDeposit" => return .requestDeposit (← amount j "assets")
+  | "requestRedeem" => return .requestRedeem (← amount j "shares")
+  | "fulfillDeposit" => return .fulfillDeposit (← amount j "assets") (← amount j "shares")
+  | "fulfillRedeem" => return .fulfillRedeem (← amount j "shares") (← amount j "assets")
+  | "deposit" => return .claimDeposit .input (← amount j "assets")
+  | "mint" => return .claimDeposit .output (← amount j "shares")
+  | "withdraw" => return .claimRedeem .output (← amount j "assets")
+  | "redeem" => return .claimRedeem .input (← amount j "shares")
+  | _ => throw "unknown Admin action"
+
+def adminEvent (j : Json) : Except String Admin.Event := do
+  let who ← match ← j.getObjValAs? String "controller" with
+    | "alice" => pure Controller.alice
+    | "bob" => pure Controller.bob
+    | _ => throw "unknown controller"
+  let via ← match j.getObjVal? "viaOperator" with
+    | .ok x => x.getBool?
+    | .error _ => pure false
+  let op ← adminCall j
+  match op with
+  | .fulfillDeposit .. | .fulfillRedeem .. | .setOperator .. =>
+    if via then throw "viaOperator only applies to requests and claims"
+  | _ => pure ()
+  return ⟨who, op, via⟩
+
+def accountJson (a : Account) := Json.mkObj [
+  ("wallet", uint a.wallet), ("shares", uint a.shares), ("operator", toJson a.operator),
+  ("pendingDeposit", uint a.dep.pending), ("maxDeposit", uint a.dep.ready),
+  ("maxMint", uint a.dep.owed), ("pendingRedeem", uint a.red.pending),
+  ("maxRedeem", uint a.red.ready), ("maxWithdraw", uint a.red.owed)]
+
+def adminJson (s : State) (v : Option Nat) : Json := Json.mkObj [
+  ("alice", accountJson s.alice), ("bob", accountJson s.bob),
+  ("result", (v.map uint).getD .null), ("reserve", uint s.reserve),
+  ("totalAssets", uint s.totalAssets), ("totalSupply", uint s.totalSupply),
+  ("totalPendingDepositAssets", uint s.pendingDeposits),
+  ("totalPendingRedeemShares", uint s.pendingRedeems), ("outstanding", uint s.outstanding)]
+
+def admin (j : Json) : Except String Json := do
+  let mut s : State := ⟨← amount j "reserve", {wallet := ← amount j "alice"},
+    {wallet := ← amount j "bob"}⟩
+  let events ← j.getObjValAs? (Array Json) "events"
+  unless events.size < 65536 do throw "too many Admin events"
+  let mut results := #[]
+  for raw in events do
+    let (v,t) := Admin.execute s (← adminEvent raw)
+    s := t
+    results := results.push (adminJson s v)
   return .arr results
 
 end Vault.OZ.Cli

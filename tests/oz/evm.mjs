@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { Common, Mainnet } from "@ethereumjs/common";
 import { createEVM } from "@ethereumjs/evm";
 import { createAddressFromString } from "@ethereumjs/util";
 import { Interface, concat, getBytes, hexlify } from "ethers";
@@ -11,7 +12,7 @@ const cache = ".oz-src";
 const git = (...args) => execFileSync("git", ["--git-dir=" + cache, ...args],
   { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
-export function compile(file, revision) {
+export function compile(file, revision, hardfork = "prague") {
   if (!existsSync(cache)) git("init", "--bare", "--quiet");
   try {
     git("cat-file", "-e", revision + "^{commit}");
@@ -24,7 +25,7 @@ export function compile(file, revision) {
     language: "Solidity",
     sources: { [file]: { content: readFileSync(new URL(file, import.meta.url), "utf8") } },
     settings: {
-      optimizer: { enabled: true, runs: 200 }, evmVersion: "prague",
+      optimizer: { enabled: true, runs: 200 }, evmVersion: hardfork,
       outputSelection: { "*": { "*": ["abi", "evm.bytecode.object"] } }
     }
   };
@@ -38,8 +39,8 @@ export function compile(file, revision) {
   assert.deepEqual(errors.map(e => e.formattedMessage), []);
   const contracts = { ...output.contracts[file],
     ERC20Mock: output.contracts["contracts/mocks/token/ERC20Mock.sol"].ERC20Mock };
-  console.log(`${file} | OpenZeppelin ${revision} | solc ${solc.version()} | Prague`);
-  return contracts;
+  console.log(`${file} | OpenZeppelin ${revision} | solc ${solc.version()} | ${hardfork}`);
+  return {contracts, hardfork};
 }
 
 export const user = "0x1111111111111111111111111111111111111111";
@@ -48,9 +49,9 @@ export const treasury = "0x3333333333333333333333333333333333333333";
 export const max = (1n << 256n) - 1n;
 const address = createAddressFromString;
 
-export async function sandbox(contracts) {
-  const evm = await createEVM();
-  assert.equal(evm.common.hardfork(), "prague");
+export async function sandbox({contracts, hardfork}) {
+  const evm = await createEVM({common:new Common({chain:Mainnet, hardfork})});
+  assert.equal(evm.common.hardfork(), hardfork);
   return async function deploy(name, ...args) {
     const artifact = contracts[name];
     const iface = new Interface(artifact.abi);

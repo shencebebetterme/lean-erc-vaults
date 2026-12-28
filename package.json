@@ -9,6 +9,7 @@
     "node": ">=22.14.0"
   },
   "devDependencies": {
+    "@ethereumjs/common": "10.2.0",
     "@ethereumjs/evm": "10.2.0",
     "@ethereumjs/util": "10.2.0",
     "ethers": "6.18.0",

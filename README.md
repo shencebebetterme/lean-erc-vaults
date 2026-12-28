@@ -25,6 +25,8 @@ Invalid model parameters or malformed required fields produce an error (exit 2).
 entry and exit fees, decimal offsets, uint256 checks, actual token transfers
 and rollback in the reference ledger. Run `npm ci --ignore-scripts && npm test`
 with Node 24 and Git to include EVM tests.
+Use `lake exe vault examples/oz-admin.json` for a two-controller ERC-7540
+Admin trace with blended rates, operator checks and a rejected fulfillment.
 
 ## Synchronous quotes
 

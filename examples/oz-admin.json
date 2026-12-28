@@ -1,0 +1,16 @@
+{
+  "mode":"oz-admin", "reserve":"0", "alice":"100", "bob":"25",
+  "events":[
+    {"op":"requestDeposit","controller":"alice","assets":"100"},
+    {"op":"fulfillDeposit","controller":"alice","assets":"50","shares":"100"},
+    {"op":"fulfillDeposit","controller":"alice","assets":"50","shares":"25"},
+    {"op":"deposit","controller":"alice","assets":"50"},
+    {"op":"mint","controller":"alice","shares":"63"},
+    {"op":"requestRedeem","controller":"alice","shares":"125"},
+    {"op":"requestDeposit","controller":"bob","assets":"25"},
+    {"op":"fulfillRedeem","controller":"alice","shares":"125","assets":"101"},
+    {"op":"fulfillRedeem","controller":"alice","shares":"125","assets":"100"},
+    {"op":"withdraw","controller":"alice","assets":"1"},
+    {"op":"redeem","controller":"alice","shares":"123"}
+  ]
+}

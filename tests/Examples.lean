@@ -15,3 +15,13 @@ example : net 102 100 = 100 ∧ gross 100 100 = 101 := by decide
 example : OZ.checked ⟨0,0,0⟩ ⟨2^200,2^200⟩ .previewDeposit (2^180) = some (2^180) := by decide
 example : OZ.checked ⟨78,0,0⟩ ⟨0,0⟩ .convertToAssets 0 = none := by decide
 example : OZ.checked ⟨0,0,1⟩ ⟨9,0⟩ .previewWithdraw (OZ.limit-1) = none := by decide
+
+section
+open Vault.OZ.Admin
+
+def locked : Bucket := ⟨0, 100, 125⟩
+example : locked.price .input 50 = some ⟨50,62⟩ := by decide
+example : (locked.consume ⟨50,62⟩).price .output 63 = some ⟨50,63⟩ := by decide
+example : (Bucket.mk 0 10 0).price .output 0 = some ⟨10,0⟩ := by decide
+example : (Bucket.mk 2 5 9).fill 3 1 = none := by decide
+end
