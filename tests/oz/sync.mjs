@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { compile, lean, max, other, sandbox, treasury, user } from "./evm.mjs";
 
-const release = "cab19933c33c2ad1d4c7a84864a3601dddfd16f3"; // v5.7.0
+import { checkExtraction, release } from "./extract.mjs";
 const configs = [
   [0, 0n, 0n], [0, 100n, 333n], [3, 1n, 0n], [6, 0n, 10000n],
   [18, 12345n, 7n], [77, 0n, 1n], [78, 0n, 0n], [0, max, max]
@@ -95,6 +95,7 @@ async function movements(artifacts) {
   const expected = lean(traces);
   let count = 0, rejected = 0;
   const hit = new Set();
+  let spans = 0, closed = 0;
   for (const [i, t] of traces.entries()) {
     const {asset,vault} = await setup(artifacts, t, i === 0);
     await asset.call("mint", [user, t.wallet]);
@@ -102,6 +103,10 @@ async function movements(artifacts) {
     await asset.call("approve", [vault.address, max]);
     await vault.call("seed", [user, t.owned]);
     await vault.call("seed", [other, t.others]);
+    const snapshots = [{wallet:t.wallet,reserve:t.reserve,owned:t.owned,treasury:"0",
+      supply:String(BigInt(t.owned)+BigInt(t.others))}];
+    const units = s => BigInt(s.supply) + 10n**BigInt(t.offset);
+    const principal = s => BigInt(s.reserve) + 1n;
     for (const [k, {op,amount}] of t.events.entries()) {
       const entry = op === "deposit" || op === "mint";
       const label = JSON.stringify({i,k,op,amount});
@@ -132,9 +137,22 @@ async function movements(artifacts) {
       assert.equal(await vault.read("balanceOf",other), t.others, label);
       assert.equal(await asset.read("balanceOf",vault.address), got.reserve, label);
       assert.deepEqual(got, expected[i][k], label);
+      // Check the trace theorems independently on every subhistory of EVM observations.
+      for (const s of snapshots) {
+        assert.ok(principal(s)*units(got) <= principal(got)*units(s), label);
+        assert.ok(BigInt(s.treasury) <= BigInt(got.treasury), label);
+        if (BigInt(s.owned) <= BigInt(got.owned)) {
+          assert.ok(BigInt(got.wallet) <= BigInt(s.wallet), label);
+          closed++;
+        }
+        spans++;
+      }
+      snapshots.push(got);
       count++;
     }
   }
+  assert.ok(closed > 0 && closed < spans);
+  console.log(`ERC4626: ${spans} rate comparisons, ${closed} wallet bounds`);
   assert.equal(hit.size,4);
   assert.ok(rejected > 0);
   console.log(`ERC4626: ${count} state transitions, including ${rejected} reverts`);
@@ -142,6 +160,7 @@ async function movements(artifacts) {
 
 export async function sync() {
   const artifacts = compile("Sync.sol",release);
+  checkExtraction(artifacts.sources);
   await views(artifacts);
   await movements(artifacts);
 }

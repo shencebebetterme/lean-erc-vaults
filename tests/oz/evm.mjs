@@ -26,7 +26,7 @@ export function compile(file, revision, hardfork = "prague") {
     sources: { [file]: { content: readFileSync(new URL(file, import.meta.url), "utf8") } },
     settings: {
       optimizer: { enabled: true, runs: 200 }, evmVersion: hardfork,
-      outputSelection: { "*": { "*": ["abi", "evm.bytecode.object"] } }
+      outputSelection: { "*": { "*": ["abi", "evm.bytecode.object"], "": ["ast"] } }
     }
   };
   const output = JSON.parse(solc.compile(JSON.stringify(input), {
@@ -40,7 +40,7 @@ export function compile(file, revision, hardfork = "prague") {
   const contracts = { ...output.contracts[file],
     ERC20Mock: output.contracts["contracts/mocks/token/ERC20Mock.sol"].ERC20Mock };
   console.log(`${file} | OpenZeppelin ${revision} | solc ${solc.version()} | ${hardfork}`);
-  return {contracts, hardfork};
+  return {contracts, hardfork, sources:output.sources};
 }
 
 export const user = "0x1111111111111111111111111111111111111111";

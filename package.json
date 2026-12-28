@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "test": "scripts/check.sh && npm run test:oz",
-    "test:oz": "node tests/oz/run.mjs"
+    "test:oz": "node tests/oz/run.mjs",
+    "extract": "node tests/oz/regenerate.mjs"
   },
   "engines": {
     "node": ">=22.14.0"

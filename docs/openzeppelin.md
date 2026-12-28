@@ -32,6 +32,45 @@ fee contract is an upstream documentation example.
 | [ERC4626Fees previews](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/cab19933c33c2ad1d4c7a84864a3601dddfd16f3/contracts/mocks/docs/ERC4626Fees.sol#L23-L44) | `source_eq_spec` connects all six methods to the earlier model. `checked_iff` adds word-size guards, including intermediate sums. Full products may exceed 256 bits. |
 | [ERC4626Fees transfers](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/cab19933c33c2ad1d4c7a84864a3601dddfd16f3/contracts/mocks/docs/ERC4626Fees.sol#L47-L77) | [Execution.lean](../Vault/OZ/Execution.lean) proves successful returns equal previews and total assets across the three accounts are conserved, including reverts. |
 
+### From compiler output to checked expressions
+
+The compiler emits a typed AST for the concrete fixtures and imports. The
+[extractor](../tests/oz/extract.mjs) follows solc declaration IDs for direct
+and super calls, and the fixture's linearized base list for virtual dispatch.
+It inlines single assignments and calls in the straight-line arithmetic subset.
+Unsupported statements stop extraction. Run `npm run extract` to regenerate
+[the 14 expressions](../Vault/OZ/Generated.lean), then review the diff and
+run `npm test`. Normal CI regenerates them in memory and compares the exact
+text. Two controls change the scale in a copy of the AST and inject a branch.
+The first must change the output and the second must stop the translator.
+
+[QuoteExpr.lean](../Vault/OZ/QuoteExpr.lean) defines the value and the
+arithmetic preconditions for each operation. In [Correspondence.lean](../Vault/OZ/Correspondence.lean),
+`checked_plain_iff` and `checked_fees_iff` relate a successful result
+**in both directions** to the ABI input bounds, the definedness of every
+extracted arithmetic operation and its evaluated result. This checks
+subtraction underflow, ordinary additions, exponentiation, positive divisors
+and the rounded result of full-precision mulDiv. `max_withdraw_dispatch`
+checks which preview the inherited method selects in each concrete fixture.
+
+The translation and solc remain trusted. The subset treats totalAssets,
+totalSupply, owner balance and configured immutables as input observations.
+The arithmetic specification of Math.mulDiv is assumed. No correspondence
+is asserted for arbitrary Solidity, compiler optimization or assembly.
+
+### Stateful pricing
+
+[Rate.lean](../Vault/OZ/Rate.lean) proves `trace_rate` for a fixed configuration.
+Across any sequence of the five modeled actions, the virtual asset/share
+ratio (reserve + 1) / (supply + 10^offset) cannot decrease, treasury balance
+cannot fall, and other accounts retain their shares. The proof handles the
+asymmetry of the fee transfer on redemption. Combined with cash conservation,
+`closed_wallet` proves that ending with at least the original number of
+shares implies ending with at most the original wallet balance. The EVM
+suite checks these inequalities on each contiguous subhistory. The claim
+assumes a single acting account, separate treasury, exact transfers, no
+external yield and no contributions by other wallets during the history.
+
 ### Trace format and a rounding example
 
 All monetary values and fee rates in the OZ modes are canonical decimal

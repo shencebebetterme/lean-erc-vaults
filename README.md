@@ -32,6 +32,11 @@ The [Epoch strategy](docs/openzeppelin.md#erc-7540-epoch) uses nonzero
 request IDs. Try `lake exe vault examples/oz-epoch.json` for out-of-order
 fulfillment, FIFO eligibility, changing residual prices and the last claim.
 
+For ERC-4626, CI [extracts 14 arithmetic expressions from solc](docs/openzeppelin.md#from-compiler-output-to-checked-expressions).
+Lean proves the value and arithmetic guards agree with the executable model.
+[Stateful pricing](Vault/OZ/Rate.lean) also proves the adjusted share price
+cannot decrease within a closed, single-caller history at fixed fees.
+
 ## Synchronous quotes
 
 [ERC-4626](https://eips.ethereum.org/EIPS/eip-4626) leaves room for different
