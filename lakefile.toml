@@ -1,0 +1,13 @@
+name = "lean-vault-standards"
+version = "0.1.0"
+defaultTargets = ["Vault", "vault"]
+
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "Vault"
+
+[[lean_exe]]
+name = "vault"
+root = "Main"

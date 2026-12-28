@@ -1,0 +1,9 @@
+{
+  "mode": "async", "id": 7, "rateNum": 3, "rateDen": 2,
+  "events": [
+    {"op":"request","id":7,"controller":1,"amount":10},
+    {"op":"request","id":7,"controller":2,"amount":20},
+    {"op":"fill","id":7,"controller":null,"num":1,"den":2},
+    {"op":"claim","id":7,"controller":1,"amount":5}
+  ]
+}

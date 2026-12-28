@@ -1,0 +1,71 @@
+# Lean Vault Standards
+
+[中文说明](README.zh-CN.md)
+
+How much can a controller claim after a partial fill? This Lean 4.35.0
+reference model gives an executable answer and proves accounting properties
+over arbitrary accepted histories.
+
+```sh
+lake build
+lake exe vault examples/quotes.json
+lake exe vault examples/batch.json
+scripts/check.sh
+```
+
+Install Elan and Python 3.10+. No external Lean dependencies. With no file,
+`.lake/build/bin/vault` reads JSON lines. Invalid transitions produce
+`valid:false` with a zero-based index and the last accepted state (exit 0).
+Invalid model parameters or malformed required fields produce an error (exit 2).
+
+## Synchronous quotes
+
+[ERC-4626](https://eips.ethereum.org/EIPS/eip-4626) leaves room for different
+pricing policies. [Sync.lean](Vault/Sync.lean) uses one virtual asset and
+one virtual share (offset zero), giving a 1:1 empty pool. Both fee-free
+conversions round down. Input `a` is assets, `s` is shares. All four quotes
+are independent, successful calls against the same snapshot. Execution may
+discount the quoted fee. Fees are in basis points of the net asset amount.
+
+| Operation | Calculation | Bound proved by preview_bounds |
+| --- | --- | --- |
+| Deposit a | Remove fee, floor to shares | preview ≤ actual |
+| Mint s | Ceiling to assets, add fee | actual ≤ preview |
+| Withdraw a | Add fee, ceiling to shares | actual ≤ preview |
+| Redeem s | Floor to assets, remove fee | preview ≤ actual |
+
+`fee_accounting` proves that net assets plus the rounded fee on the total
+equal the gross amount. `roundtrip` bounds deposit followed by redemption
+at an unchanged rate. Compare the [a16z properties](https://github.com/a16z/erc4626-tests)
+and [OpenZeppelin formulas](https://docs.openzeppelin.com/contracts/5.x/erc4626).
+[Tests](tests/test_cli.py) compare 768 cases to an independent Python
+rational calculation, including numbers above machine word size.
+
+## Asynchronous ledger
+
+[ERC-7540](https://ercs.ethereum.org/ERCS/erc-7540) distinguishes pending,
+claimable and claimed amounts. A trace models one direction and one ID.
+Use assets as input and shares as output for deposits, the reverse for
+redemptions. Async previews are unavailable. The caller supplies one positive,
+fixed net output/input ratio for the entire trace. There is no extra async fee.
+
+| Event | Rule |
+| --- | --- |
+| request | Add positive input for the controller. A nonzero batch closes to new requests on its first fill. |
+| fill | Release num/den of remaining pending input. For nonzero IDs the controller must be null and every row must divide exactly. For ID zero name one controller. |
+| claim | Consume positive claimable input only. Output is the change in floor of cumulative claimed input times the rate. |
+
+In [batch.json](examples/batch.json) the half fill releases 5 and 10 units.
+Controller 1 takes 5 and receives 7. Another claim by controller 1 fails until
+a new fill. Inspect [the transitions](Vault/Async.lean) and [proofs](Vault.lean).
+`trace_balanced` maintains total = pending + ready + claimed per row.
+`pro_rata` proves the batch map and exact fraction. `aggregate_zero`,
+`claim_consumes`, `no_skip`, `no_double_claim`, `payout` and `common_rate`
+describe aggregation, consumption and cumulative pricing.
+
+The strict divisibility and batch closure rules are policy choices.
+A host combining books must enforce a vault-wide ID mode, trusted controller
+authorization and one book per direction/ID. The model uses unbounded
+naturals. It excludes contract execution, transfer limits, token balances,
+yield, reentrancy and solvency. [OpenZeppelin's async strategies](https://docs.openzeppelin.com/community-contracts/erc7540)
+allow other rate policies. No Solidity implementation is certified here.
