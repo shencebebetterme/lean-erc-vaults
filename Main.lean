@@ -1,3 +1,4 @@
+import Vault.OZ.EpochJson
 import Vault.OZ.Json
 import Vault
 import Lean.Data.Json
@@ -29,6 +30,7 @@ def snapshot (rate : Pool) (b : Book) : Json :=
 def handle (j : Json) : Except String Json := do
   match ← j.getObjValAs? String "mode" with
   | "oz-admin" => OZ.Cli.admin j
+  | "oz-epoch" => OZ.Cli.epoch j
   | "oz-quotes" => OZ.Cli.quotes j
   | "oz-execute" => OZ.Cli.trace j
   | "sync" =>

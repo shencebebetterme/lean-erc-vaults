@@ -88,3 +88,22 @@ assert (states[3]["totalSupply"], states[3]["outstanding"]) == ("62","125")
 assert states[-1]["alice"]["wallet"] == "100" and states[-1]["bob"]["pendingDeposit"] == "25"
 run([dict(admin, alice=str(2**128)), dict(admin,events=[dict(admin["events"][1], viaOperator=True)])], 2)
 print("OZ snapshots and traces passed")
+
+epochs = json.loads(Path("examples/oz-epoch.json").read_text())
+states, = run([epochs])
+assert [s["result"] for s in states] == [
+    "1","1","0","2","0","0",None,"0","0","2","2","3","0","0","2",None]
+assert states[5]["alice"]["maxDeposit"] == "0"
+assert states[5]["deposits"][1]["aliceClaimable"] == "2"
+assert states[6] == dict(states[5], result=None)
+assert states[7]["bob"]["maxMint"] == "1" and states[8]["bob"]["maxMint"] == "2"
+assert (states[9]["outstanding"], states[10]["outstanding"]) == ("7","6")
+assert (states[13]["totalAssets"], states[14]["totalAssets"]) == ("0","1")
+assert states[15] == dict(states[14], result=None)
+for s in states:
+    assert int(s["alice"]["wallet"]) + int(s["bob"]["wallet"]) + int(s["reserve"]) == 20
+    assert len(s["deposits"]) == len(s["redemptions"]) == int(s["epoch"])
+run([dict(epochs, events=[dict(op="fulfillRedeem", epoch=3, assets="1")]),
+     dict(epochs, events=[dict(op="bumpEpoch", controller="bob")]),
+     dict(epochs, events=[dict(op="bumpEpoch")]*1025)], 2)
+print("Epoch queues, residual prices, rollback and input checks passed")

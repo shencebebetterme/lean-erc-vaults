@@ -111,3 +111,54 @@ self-operator revert. The latter is an upstream exception to the general
 the test preserves this distinction. This suite covers the Admin strategy
 with ID zero. The independent `async` model implements a different fixed-rate
 batch policy and cannot substitute for the Admin pricing algorithm.
+
+## ERC-7540 Epoch
+
+Run `lake exe vault examples/oz-epoch.json`. [Epoch.sol](../tests/oz/Epoch.sol)
+uses [ERC7540ManualEpochMock](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/2b7bc6f0a0e919d94291716647d6df32204ed40e/contracts/mocks/token/ERC7540EpochMock.sol)
+from the same **development snapshot** and Osaka target as Admin. The mock
+advances both epochs together, starting at 1. It uses mint-on-claim and
+burn-on-request. The local wrapper exposes internal fulfillment and bundles
+queries. Its unprotected test methods are unsuitable for deployment.
+
+| Upstream action | Lean correspondence |
+| --- | --- |
+| [EpochDeposit](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/2b7bc6f0a0e919d94291716647d6df32204ed40e/contracts/token/ERC20/extensions/ERC7540EpochDeposit.sol#L220-L424) and [EpochRedeem](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/2b7bc6f0a0e919d94291716647d6df32204ed40e/contracts/token/ERC20/extensions/ERC7540EpochRedeem.sol#L215-L399) | [Epoch.lean](../Vault/OZ/Epoch.lean) proves all controllers move together on positive fulfillment, a zero fill leaves the epoch pending, both use a common remaining rate and the rate cannot decrease as claims round. |
+| Queue scan and consumption | [EpochQueue.lean](../Vault/OZ/EpochQueue.lean) proves pending barriers, zero-claim identity, exact consumption and noninterference with the other controller's input. [EpochLimits.lean](../Vault/OZ/EpochLimits.lean) proves the 32-slot cap per controller and direction across arbitrary traces. |
+| Pricing and custody | [EpochAccounting.lean](../Vault/OZ/EpochAccounting.lean) and [EpochState.lean](../Vault/OZ/EpochState.lean) prove conservation of cash, solvency and consistent epoch numbering. `mint_residue` and `withdrawal_residue` explain exactly how releasing the final residue affects outstanding shares or available assets. |
+
+### Replaying a trace
+
+Amounts, request IDs and epoch numbers are decimal strings. The `oz-epoch`
+profile accepts the same two actors and delegation fields as `oz-admin`.
+Use `bumpEpoch` to open a new epoch. Use `fulfillDeposit` with `epoch` and
+`shares` or `fulfillRedeem` with `epoch` and `assets`. These three operations
+act on the entire vault and omit the controller. A request returns its ID.
+Void calls return `"0"`. Reverts return null and leave all balances and queues
+unchanged. The CLI accepts up to 1,024 events and quantities below 2^128.
+In the two per-epoch arrays, position 0 is ID 1. Input is assets in deposits
+and shares in redemptions. Output is the remaining amount on the other side.
+
+The [example](../examples/oz-epoch.json) demonstrates three distinct effects.
+
+1. ID 2 is fulfilled before ID 1. Alice has 2 claimable assets in ID 2,
+   yet maxDeposit is zero because the older row blocks her queue. Her first
+   claim reverts. A controller with no earlier pending row can claim immediately.
+2. ID 1 has 3 assets for 2 shares. Alice claims 1 asset for 0 shares. Bob's
+   remaining 2 assets now buy both shares. Each claim uses the same remaining
+   pool. Exact divisibility preserves the price. A rounded claim can raise it.
+   Simultaneous floor quotas in this two-controller model leave at most one
+   output unit unallocated at a given snapshot.
+3. Alice mints 4 of the 5 shares promised by ID 2. Rounding up consumes both
+   assets and releases 1 share from outstanding promises. Later Bob withdraws
+   4 assets against 2 shares in ID 3. The remaining asset becomes available
+   to the vault. A second redemption is rejected.
+
+[Epoch differential suite](../tests/oz/epoch.mjs) checks 619 transitions in
+17 traces, including 98 reverts, full queues in both directions, 128-bit inputs,
+zero quotas, operator changes, late fills and mixed histories. Every snapshot
+compares both controllers, request status for every ID, queue membership,
+all four maxima, reserve, supply, liabilities and outstanding shares. The
+manual clock, two controllers and custody assumptions are explicit. The proof
+does not cover a timestamp policy, arbitrary hooks, administrator trust or
+deployment-level compliance.

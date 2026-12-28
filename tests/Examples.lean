@@ -25,3 +25,16 @@ example : (locked.consume ⟨50,62⟩).price .output 63 = some ⟨50,63⟩ := by
 example : (Bucket.mk 0 10 0).price .output 0 = some ⟨10,0⟩ := by decide
 example : (Bucket.mk 2 5 9).fill 3 1 = none := by decide
 end
+
+section
+open Vault.OZ.Epoch
+
+def first : Batch := ⟨⟨1,2⟩,2⟩
+def later : Batch := ⟨⟨2,0⟩,5⟩
+example : first.quota .alice .output = 0 ∧ first.quota .bob .output = 1 := by decide
+example : (first.after .alice (first.slice .alice .input 1)).quota .bob .output = 2 := by decide
+example : capacity .alice .input [{first with output := 0},later] = 0 := by decide
+example : (drain .alice .output [first,later] 4).claim = ⟨3,4⟩ := by decide
+example : (drain .alice .output [first,later] 4).released = 1 := by decide
+example : memberships .alice [first,{},later] = [1,3] := by decide
+end

@@ -1,0 +1,24 @@
+{
+  "mode": "oz-epoch",
+  "reserve": "0",
+  "alice": "10",
+  "bob": "10",
+  "events": [
+    {"op":"requestDeposit","controller":"alice","assets":"1"},
+    {"op":"requestDeposit","controller":"bob","assets":"2"},
+    {"op":"bumpEpoch"},
+    {"op":"requestDeposit","controller":"alice","assets":"2"},
+    {"op":"bumpEpoch"},
+    {"op":"fulfillDeposit","epoch":"2","shares":"5"},
+    {"op":"deposit","controller":"alice","assets":"1"},
+    {"op":"fulfillDeposit","epoch":"1","shares":"2"},
+    {"op":"deposit","controller":"alice","assets":"1"},
+    {"op":"deposit","controller":"bob","assets":"2"},
+    {"op":"mint","controller":"alice","shares":"4"},
+    {"op":"requestRedeem","controller":"bob","shares":"2"},
+    {"op":"bumpEpoch"},
+    {"op":"fulfillRedeem","epoch":"3","assets":"5"},
+    {"op":"withdraw","controller":"bob","assets":"4"},
+    {"op":"redeem","controller":"bob","shares":"1"}
+  ]
+}

@@ -28,6 +28,10 @@ with Node 24 and Git to include EVM tests.
 Use `lake exe vault examples/oz-admin.json` for a two-controller ERC-7540
 Admin trace with blended rates, operator checks and a rejected fulfillment.
 
+The [Epoch strategy](docs/openzeppelin.md#erc-7540-epoch) uses nonzero
+request IDs. Try `lake exe vault examples/oz-epoch.json` for out-of-order
+fulfillment, FIFO eligibility, changing residual prices and the last claim.
+
 ## Synchronous quotes
 
 [ERC-4626](https://eips.ethereum.org/EIPS/eip-4626) leaves room for different

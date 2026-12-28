@@ -65,7 +65,7 @@ open Admin
 /-- A bounded test profile keeps the asynchronous state well within word width. -/
 def amount (j : Json) (k : String) : Except String Nat := do
   let x ← word j k
-  unless x < 2^128 do throw s!"{k} exceeds Admin profile"
+  unless x < 2^128 do throw s!"{k} exceeds async profile"
   return x
 
 def adminCall (j : Json) : Except String Call := do
@@ -81,7 +81,7 @@ def adminCall (j : Json) : Except String Call := do
   | "redeem" => return .claimRedeem .input (← amount j "shares")
   | _ => throw "unknown Admin action"
 
-def adminEvent (j : Json) : Except String Admin.Event := do
+def userFields (j : Json) : Except String (Controller × Bool) := do
   let who ← match ← j.getObjValAs? String "controller" with
     | "alice" => pure Controller.alice
     | "bob" => pure Controller.bob
@@ -89,6 +89,10 @@ def adminEvent (j : Json) : Except String Admin.Event := do
   let via ← match j.getObjVal? "viaOperator" with
     | .ok x => x.getBool?
     | .error _ => pure false
+  return (who, via)
+
+def adminEvent (j : Json) : Except String Admin.Event := do
+  let (who, via) ← userFields j
   let op ← adminCall j
   match op with
   | .fulfillDeposit .. | .fulfillRedeem .. | .setOperator .. =>
