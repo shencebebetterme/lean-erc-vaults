@@ -25,6 +25,12 @@ Invalid model parameters or malformed required fields produce an error (exit 2).
 entry and exit fees, decimal offsets, uint256 checks, actual token transfers
 and rollback in the reference ledger. Run `npm ci --ignore-scripts && npm test`
 with Node 24 and Git to include EVM tests.
+
+[Compare your own JSON and export a kernel-checked report](docs/openzeppelin.md#compare-your-own-input-and-export-a-proof).
+Run `node scripts/compare.mjs examples/oz-execute.json` for the observed
+EVM balances and revert selectors. Add `--certificate Report.lean` to create
+a replayable proof in a new file. The same command supports all four OZ modes.
+
 Use `lake exe vault examples/oz-admin.json` for a two-controller ERC-7540
 Admin trace with blended rates, operator checks and a rejected fulfillment.
 

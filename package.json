@@ -4,6 +4,7 @@
   "scripts": {
     "test": "scripts/check.sh && npm run test:oz",
     "test:oz": "node tests/oz/run.mjs",
+    "compare": "node scripts/compare.mjs",
     "extract": "node tests/oz/regenerate.mjs"
   },
   "engines": {

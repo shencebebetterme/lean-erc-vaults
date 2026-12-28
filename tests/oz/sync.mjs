@@ -31,29 +31,44 @@ function* snapshots() {
   }
 }
 
+async function quotes(vault,j) {
+  const args = {
+    convertToShares:j.a, convertToAssets:j.s, previewDeposit:j.a,
+    previewMint:j.s, previewWithdraw:j.a, previewRedeem:j.s
+  };
+  const data = {}, errors = {};
+  for (const [method,n] of Object.entries(args)) {
+    const {result,error} = await vault.call(method,[n],user,true);
+    if (result === null) {
+      assert.equal(error,"0x4e487b71","expected Solidity panic");
+      errors[method] = error;
+    }
+    data[method] = result;
+  }
+  return {data,errors};
+}
+
+async function seed(artifacts, j, plain) {
+  const {vault,asset} = await setup(artifacts,j,plain);
+  await asset.call("mint",[vault.address,j.assets]);
+  await vault.call("seed",[user,j.shares]);
+  return vault;
+}
+
+export async function observeQuotes(artifacts, t, plain) {
+  return quotes(await seed(artifacts,t,plain),t);
+}
+
 async function views(artifacts) {
   const groups = [...snapshots()];
   const expected = lean(groups.flatMap(g => g.rows));
   let i = 0, reverts = 0;
-  for (const {plain, rows} of groups) {
-    const {vault,asset} = await setup(artifacts, rows[0], plain);
-    await asset.call("mint", [vault.address, rows[0].assets]);
-    await vault.call("seed", [user, rows[0].shares]);
+  for (const {plain,rows} of groups) {
+    const vault = await seed(artifacts,rows[0],plain);
     for (const j of rows) {
-      const args = {
-        convertToShares:j.a, convertToAssets:j.s, previewDeposit:j.a,
-        previewMint:j.s, previewWithdraw:j.a, previewRedeem:j.s
-      };
-      const actual = {};
-      for (const [method, n] of Object.entries(args)) {
-        const {result, error} = await vault.call(method, [n], user, true);
-        if (result === null) {
-          assert.equal(error, "0x4e487b71", "expected Solidity panic");
-          reverts++;
-        }
-        actual[method] = result;
-      }
-      assert.deepEqual(actual, expected[i++], JSON.stringify(j));
+      const {data,errors} = await quotes(vault,j);
+      reverts += Object.keys(errors).length;
+      assert.deepEqual(data,expected[i++],JSON.stringify(j));
     }
   }
   assert.ok(reverts > 0 && reverts < i*6);
@@ -90,6 +105,47 @@ function histories() {
   return cases;
 }
 
+export async function observeSync(artifacts, t, plain) {
+  const data = [], errors = {};
+  const {asset,vault} = await setup(artifacts, t, plain);
+  await asset.call("mint", [user, t.wallet]);
+  await asset.call("mint", [vault.address, t.reserve]);
+  await asset.call("approve", [vault.address, max]);
+  await vault.call("seed", [user, t.owned]);
+  await vault.call("seed", [other, t.others]);
+  for (const [k, {op,amount}] of t.events.entries()) {
+    const entry = op === "deposit" || op === "mint";
+    const label = JSON.stringify({k,op,amount});
+    const receipt = op === "donate"
+      ? await asset.call("transfer",[vault.address, amount], user, true)
+      : await vault.call(op, entry ? [amount,user] : [amount,user,user], user, true);
+    if (receipt.result === null) {
+      errors[k] = receipt.error;
+    } else if (op !== "donate") {
+      const logs = receipt.events.filter(e => e.name === (entry ? "Deposit" : "Withdraw"));
+      assert.equal(logs.length, 1, label);
+      const [assets, shares] = op === "deposit" || op === "withdraw"
+        ? [amount,receipt.result] : [receipt.result,amount];
+      assert.equal(String(logs[0].args.assets), assets, label);
+      assert.equal(String(logs[0].args.shares), shares, label);
+    }
+    const got = {
+      result:op === "donate" && receipt.result !== null ? amount : receipt.result,
+      wallet:await asset.read("balanceOf",user),
+      reserve:await vault.read("totalAssets"),
+      treasury:await asset.read("balanceOf",treasury),
+      supply:await vault.read("totalSupply"),
+      owned:await vault.read("balanceOf",user),
+      maxWithdraw:(await vault.call("maxWithdraw",[user],user,true)).result
+    };
+    assert.equal(await vault.read("maxRedeem",user), got.owned, label);
+    assert.equal(await vault.read("balanceOf",other), t.others, label);
+    assert.equal(await asset.read("balanceOf",vault.address), got.reserve, label);
+    data.push(got);
+  }
+  return {data,errors};
+}
+
 async function movements(artifacts) {
   const traces = histories();
   const expected = lean(traces);
@@ -97,46 +153,17 @@ async function movements(artifacts) {
   const hit = new Set();
   let spans = 0, closed = 0;
   for (const [i, t] of traces.entries()) {
-    const {asset,vault} = await setup(artifacts, t, i === 0);
-    await asset.call("mint", [user, t.wallet]);
-    await asset.call("mint", [vault.address, t.reserve]);
-    await asset.call("approve", [vault.address, max]);
-    await vault.call("seed", [user, t.owned]);
-    await vault.call("seed", [other, t.others]);
+    const {data,errors} = await observeSync(artifacts,t,i === 0);
+    rejected += Object.keys(errors).length;
     const snapshots = [{wallet:t.wallet,reserve:t.reserve,owned:t.owned,treasury:"0",
       supply:String(BigInt(t.owned)+BigInt(t.others))}];
     const units = s => BigInt(s.supply) + 10n**BigInt(t.offset);
     const principal = s => BigInt(s.reserve) + 1n;
-    for (const [k, {op,amount}] of t.events.entries()) {
-      const entry = op === "deposit" || op === "mint";
+    for (const [k,got] of data.entries()) {
+      const {op,amount} = t.events[k];
       const label = JSON.stringify({i,k,op,amount});
-      const receipt = op === "donate"
-        ? await asset.call("transfer",[vault.address, amount], user, true)
-        : await vault.call(op, entry ? [amount,user] : [amount,user,user], user, true);
-      if (receipt.result === null) {
-        rejected++;
-      } else if (op !== "donate") {
-        hit.add(op);
-        const logs = receipt.events.filter(e => e.name === (entry ? "Deposit" : "Withdraw"));
-        assert.equal(logs.length, 1, label);
-        const [assets, shares] = op === "deposit" || op === "withdraw"
-          ? [amount,receipt.result] : [receipt.result,amount];
-        assert.equal(String(logs[0].args.assets), assets, label);
-        assert.equal(String(logs[0].args.shares), shares, label);
-      }
-      const got = {
-        result:op === "donate" && receipt.result !== null ? amount : receipt.result,
-        wallet:await asset.read("balanceOf",user),
-        reserve:await vault.read("totalAssets"),
-        treasury:await asset.read("balanceOf",treasury),
-        supply:await vault.read("totalSupply"),
-        owned:await vault.read("balanceOf",user),
-        maxWithdraw:await vault.read("maxWithdraw",user)
-      };
-      assert.equal(await vault.read("maxRedeem",user), got.owned, label);
-      assert.equal(await vault.read("balanceOf",other), t.others, label);
-      assert.equal(await asset.read("balanceOf",vault.address), got.reserve, label);
-      assert.deepEqual(got, expected[i][k], label);
+      if (op !== "donate" && got.result !== null) hit.add(op);
+      assert.deepEqual(got,expected[i][k],label);
       // Check the trace theorems independently on every subhistory of EVM observations.
       for (const s of snapshots) {
         assert.ok(principal(s)*units(got) <= principal(got)*units(s), label);
@@ -163,4 +190,5 @@ export async function sync() {
   checkExtraction(artifacts.sources);
   await views(artifacts);
   await movements(artifacts);
+  return artifacts;
 }

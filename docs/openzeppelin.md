@@ -18,6 +18,60 @@ objects directly. [The harness](../tests/oz/evm.mjs) compiles the imported
 sources with solc-js 0.8.35 (optimizer 200) and runs bytecode in
 EthereumJS EVM 10.2.0. No RPC endpoint, private key or funded account is used.
 
+## Compare your own input and export a proof
+
+After `lake build` and `npm ci --ignore-scripts`, start with any of the
+four `examples/oz-*.json` files. Edit the quantities or operations, then run
+the [comparison command](../scripts/compare.mjs) in the repository root.
+
+```sh
+proofdir="$(mktemp -d)"
+node scripts/compare.mjs examples/oz-epoch.json --certificate "$proofdir/Epoch.lean"
+lake env lean -DwarningAsError=true "$proofdir/Epoch.lean"
+```
+
+For a JSON report alone, omit `--certificate`. The command executes the
+same Solidity fixtures as CI. With both fee settings zero it uses PlainVault,
+otherwise FeeVault. It writes a single JSON document to stdout and compiler
+information to stderr. A report contains the revision, fixture, hardfork,
+every observed snapshot and a map of reverted calls to error selectors.
+In quote mode selectors use method names. State modes use zero-based event
+indices. Return code 0 means every compared field agrees. Code 1 reports
+the first differing path with Lean's expected and the EVM's actual value.
+Input, build, fixture and proof generation failures use code 2. A modeled
+revert can be a successful comparison.
+
+The [proof exporter](../tests/oz/certificate.mjs) writes a new file only
+after a successful comparison and independent `decide +kernel` check. It
+never replaces an existing file. Use synthetic data or a private directory.
+The file contains the input parameters and observations in plaintext.
+The [replay definitions](../Vault/OZ/Replay.lean) give the following results.
+
+* `agrees` checks the six quote results or the full sequence of
+  return values and modeled post-states. A revert has no return value and
+  keeps the previous state. For Epoch, each controller's remaining input
+  is reconstructed from its pending and claimable amounts.
+* `final_state` identifies the last recorded state with the ordinary fold
+  of the executor, including the initial state for an empty history.
+* `every_step` shows cash conservation in every state. The synchronous
+  version also bounds aggregate assets and share supply below 2^256. The
+  asynchronous versions establish solvency throughout, with consistent
+  epoch numbering in the Epoch version.
+
+The latter two theorems apply to histories. Additional computed views, log
+fields, error selectors and bytecode provenance are checked separately by
+the JS harness. The proof checks the typed observations as literals. It
+cannot attest that a specific network or compiler produced those literals.
+Rechecking the file requires the same Lean library and no EVM, Node or RPC.
+For long histories, generating and reducing all literals can consume
+substantial memory. Start with a short reproducible case.
+
+[Regression checks](../tests/oz/replay.mjs) verify four EVM-derived proofs,
+then change one reserve value from 101 to 102 and require rejection by the
+kernel. Further tests compare 30 state calls at the uint256 and offset
+boundaries. A successful donation can coexist with a reverting maxWithdraw
+query. The JSON representation uses null for the latter.
+
 ## ERC-4626 and fees
 
 The sync target is OpenZeppelin Contracts **v5.7.0**, commit

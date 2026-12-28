@@ -11,7 +11,7 @@ structure State where
   dep : Book := [{}]
   red : Book := [{}]
   operators : Bool × Bool := (false,false)
-  deriving Repr
+  deriving Repr, DecidableEq
 
 def State.authorized (s : State) : Controller → Bool
   | .alice => s.operators.1

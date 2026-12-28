@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {id} from "ethers";
-import {compile, lean, max, other, sandbox, user} from "./evm.mjs";
+import {compile, development, lean, other, setupAsync, user} from "./evm.mjs";
 
-const revision = "2b7bc6f0a0e919d94291716647d6df32204ed40e";
 const actors = {alice:user, bob:other};
 const peer = who => who === user ? other : user;
 const bump = {op:"bumpEpoch"};
@@ -219,36 +218,39 @@ function checkLifecycle(events, states) {
   return comparisons;
 }
 
+export async function observeEpoch(artifacts,t) {
+  const {asset,vault} = await setupAsync(artifacts,"EpochVault",t);
+  const data = [], errors = {};
+  for (const [k,e] of t.events.entries()) {
+    const {result,error} = await execute(vault,e);
+    if (result === null) errors[k] = error;
+    const got = await inspect(asset,vault,result);
+    data.push(got);
+  }
+  return {data,errors};
+}
+
 export async function epoch() {
-  const artifacts = compile("Epoch.sol",revision,"osaka");
+  const artifacts = compile("Epoch.sol",development,"osaka");
   const cases = histories();
   const expected = lean(cases);
   let count = 0, rejected = 0, comparisons = 0;
   const successes = new Set(), errors = new Set();
   for (const [i,t] of cases.entries()) {
-    const deploy = await sandbox(artifacts);
-    const asset = await deploy("ERC20Mock");
-    const vault = await deploy("EpochVault",asset.address);
-    await asset.call("mint",[vault.address,t.reserve]);
-    for (const [name,who] of Object.entries(actors)) {
-      await asset.call("mint",[who,t[name]]);
-      await asset.call("approve",[vault.address,max],who);
-    }
-    const states = [];
-    for (const [k,e] of t.events.entries()) {
-      const {result,error} = await execute(vault,e);
+    const {data,errors:failures} = await observeEpoch(artifacts,t);
+    for (const [k,got] of data.entries()) {
+      const e = t.events[k], error = failures[k], result = got.result;
       if (result === null) { rejected++; errors.add(error); }
       else successes.add(e.op);
-      const got = await inspect(asset,vault,result);
       assert.deepEqual(got,expected[i][k],JSON.stringify({i,k,e,error}));
-      states.push(got);
       count++;
     }
-    comparisons += checkLifecycle(t.events, states);
+    comparisons += checkLifecycle(t.events,data);
   }
   assert.equal(successes.size,10);
   for (const sig of ["ERC7540EpochDepositTooEarly(uint256)","ERC7540EpochDepositEmptyEpoch(uint256)",
     "ERC7540EpochDepositAlreadyFulfilled(uint256)","ERC7540EpochDepositQueueLimitExceeded(address)",
     "ERC7540EpochRedeemQueueLimitExceeded(address)", "ERC7540InsufficientAssets()"]) assert.ok(errors.has(id(sig).slice(0,10)),sig);
   console.log(`ERC7540 Epoch: ${count} transitions, including ${rejected} reverts across ${cases.length} traces, ${comparisons} closed-ID subhistories`);
+  return artifacts;
 }

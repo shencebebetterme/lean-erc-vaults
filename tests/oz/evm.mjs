@@ -39,10 +39,11 @@ export function compile(file, revision, hardfork = "prague") {
   assert.deepEqual(errors.map(e => e.formattedMessage), []);
   const contracts = { ...output.contracts[file],
     ERC20Mock: output.contracts["contracts/mocks/token/ERC20Mock.sol"].ERC20Mock };
-  console.log(`${file} | OpenZeppelin ${revision} | solc ${solc.version()} | ${hardfork}`);
+  console.error(`${file} | OpenZeppelin ${revision} | solc ${solc.version()} | ${hardfork}`);
   return {contracts, hardfork, sources:output.sources};
 }
 
+export const development = "2b7bc6f0a0e919d94291716647d6df32204ed40e";
 export const user = "0x1111111111111111111111111111111111111111";
 export const other = "0x2222222222222222222222222222222222222222";
 export const treasury = "0x3333333333333333333333333333333333333333";
@@ -83,6 +84,18 @@ export async function sandbox({contracts, hardfork}) {
     const read = async (method, ...args) => (await call(method, args)).result;
     return { address: createdAddress.toString(), call, read };
   };
+}
+
+export async function setupAsync(artifacts, name, t) {
+  const deploy = await sandbox(artifacts);
+  const asset = await deploy("ERC20Mock");
+  const vault = await deploy(name,asset.address);
+  await asset.call("mint",[vault.address,t.reserve]);
+  for (const [controller,who] of [["alice",user],["bob",other]]) {
+    await asset.call("mint",[who,t[controller]]);
+    await asset.call("approve",[vault.address,max],who);
+  }
+  return {asset,vault};
 }
 
 export function lean(inputs) {

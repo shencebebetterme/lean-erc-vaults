@@ -62,6 +62,26 @@ solc 语法树重新生成 [Lean 表达式](Vault/OZ/Generated.lean)，CI 会逐
 单一用户操作且费用接收方独立时，若用户结束时份额不少于初始值，钱包资产不会增加。
 编译器、提取器、余额读取与底层乘除法实现属于信任边界。
 
+## 自定义合约对照与具体证明
+
+构建并安装 npm 依赖后，可以修改任意一个 `examples/oz-*.json`，再执行以下命令。
+
+```sh
+proofdir="$(mktemp -d)"
+node scripts/compare.mjs examples/oz-epoch.json --certificate "$proofdir/Epoch.lean"
+lake env lean -DwarningAsError=true "$proofdir/Epoch.lean"
+```
+
+[对照工具](docs/openzeppelin.md#compare-your-own-input-and-export-a-proof)会编译固定版本合约、
+执行本地 EVM，输出实际观测值和每次回退的错误选择器。全部相符返回 0，
+字段差异返回 1 并标出第一个不同的位置，输入或工具失败返回 2。
+省略 `--certificate` 可只看 JSON 报告。证明文件只新建，不覆盖已有文件。
+
+`agrees` 对六种报价或每步返回值和账本状态逐项重算。状态轨迹还会证明最终状态
+对应、每步现金守恒，以及同步账本的余额上界或异步账本的偿付能力。导出的文件
+包含明文输入和观测值。请用合成数据或私有目录。内核复核的是文件中的字面量，
+额外查询、日志、回退原因和字节码来源另由差分测试核对。
+
 ## 证明检查
 
 `scripts/check.sh` 使用 `leanchecker` 重放库和命令行模块。

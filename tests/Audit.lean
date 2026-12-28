@@ -129,6 +129,13 @@ import Lean
 #print axioms Vault.OZ.Epoch.trace_tracks
 #print axioms Vault.OZ.Epoch.spent_stays_spent
 #print axioms Vault.OZ.Epoch.positive_fill_required
+#print axioms Vault.OZ.Replay.length
+#print axioms Vault.OZ.Replay.final_eq
+#print axioms Vault.OZ.Replay.preserve
+#print axioms Vault.OZ.Replay.step_fits
+#print axioms Vault.OZ.Replay.sync_report
+#print axioms Vault.OZ.Replay.admin_report
+#print axioms Vault.OZ.Replay.epoch_report
 
 -- Select declarations by their defining modules. This also checks private
 -- helpers and generated lemmas absent from the human-readable list above.

@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { id } from "ethers";
-import { compile, lean, max, other, sandbox, user } from "./evm.mjs";
+import { compile, development, lean, other, setupAsync, user } from "./evm.mjs";
 
 // Development snapshot. This strategy is absent from the v5.7.0 release.
-const revision = "2b7bc6f0a0e919d94291716647d6df32204ed40e";
 const selector = sig => id(sig).slice(0,10);
 const actors = {alice:user,bob:other};
 const peer = a => a === user ? other : user;
@@ -130,37 +129,41 @@ async function execute(vault,e) {
   return {result:result === "ok" ? "0" : result};
 }
 
+export async function observeAdmin(artifacts,t) {
+  const {asset,vault} = await setupAsync(artifacts,"AdminVault",t);
+  const data = [], errors = {};
+  // Documented implementation choice for self-operators. Separate from ordinary delegation.
+  assert.equal((await vault.call("setOperator",[user,true],user,true)).error,
+    selector("ERC7540InvalidSelfOperator(address)"));
+  for (const method of ["previewDeposit","previewMint","previewWithdraw","previewRedeem"]) {
+    const side = ["previewDeposit","previewMint"].includes(method) ? "Deposit" : "Redeem";
+    assert.equal((await vault.call(method,[1],user,true)).error,selector("ERC7540Async"+side+"()"));
+  }
+  for (const [k,e] of t.events.entries()) {
+    const {result,error} = await execute(vault,e);
+    if (result === null) errors[k] = error;
+    const got = {result, alice:await account(asset,vault,user), bob:await account(asset,vault,other),
+      reserve:await asset.read("balanceOf",vault.address)};
+    for (const name of ["totalSupply","totalAssets","totalPendingDepositAssets",
+                        "totalPendingRedeemShares","outstanding"]) got[name] = await vault.read(name);
+    data.push(got);
+  }
+  return {data,errors};
+}
+
 export async function admin() {
-  const artifacts = compile("Admin.sol",revision,"osaka");
+  const artifacts = compile("Admin.sol",development,"osaka");
   const traces = histories();
   const expected = lean(traces);
   let count = 0, rejected = 0;
   const successes = new Set();
   for (const [i,t] of traces.entries()) {
-    const deploy = await sandbox(artifacts);
-    const asset = await deploy("ERC20Mock");
-    const vault = await deploy("AdminVault",asset.address);
-    await asset.call("mint",[vault.address,t.reserve]);
-    for (const [name,who] of Object.entries(actors)) {
-      await asset.call("mint",[who,t[name]]);
-      await asset.call("approve",[vault.address,max],who);
-    }
-    // Documented implementation choice for self-operators. Separate from ordinary delegation.
-    assert.equal((await vault.call("setOperator",[user,true],user,true)).error,
-      selector("ERC7540InvalidSelfOperator(address)"));
-    for (const method of ["previewDeposit","previewMint","previewWithdraw","previewRedeem"]) {
-      const side = ["previewDeposit","previewMint"].includes(method) ? "Deposit" : "Redeem";
-      assert.equal((await vault.call(method,[1],user,true)).error,selector("ERC7540Async"+side+"()"));
-    }
-    for (const [k,e] of t.events.entries()) {
-      const {result,error} = await execute(vault,e);
+    const {data,errors:failures} = await observeAdmin(artifacts,t);
+    for (const [k,got] of data.entries()) {
+      const e = t.events[k], error = failures[k], result = got.result;
       if (result === null) rejected++;
       else successes.add(e.op);
       if (i === 0 && k === 7) assert.equal(error,selector("ERC7540InsufficientAssets()"));
-      const got = {result, alice:await account(asset,vault,user), bob:await account(asset,vault,other),
-        reserve:await asset.read("balanceOf",vault.address)};
-      for (const name of ["totalSupply","totalAssets","totalPendingDepositAssets",
-                          "totalPendingRedeemShares","outstanding"]) got[name] = await vault.read(name);
       assert.deepEqual(got,expected[i][k],JSON.stringify({i,k,e,error}));
       count++;
     }
@@ -168,4 +171,5 @@ export async function admin() {
   assert.equal(successes.size,9);
   assert.ok(rejected > 0);
   console.log(`ERC7540 Admin: ${count} transitions, including ${rejected} reverts across ${traces.length} traces`);
+  return artifacts;
 }
