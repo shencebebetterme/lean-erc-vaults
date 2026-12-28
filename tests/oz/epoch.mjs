@@ -38,6 +38,18 @@ function histories() {
     redeem("alice",1),redeem("bob",1),bump,settle(3,1),
     claim("redeem","alice",1),claim("redeem","bob",1)
   ]));
+  // Exhaust Alice's side, try to refill the old ID, and give her a new
+  // position in a later epoch. Bob still owns part of the original ID.
+  cases.push(trace([
+    request("alice",7),request("bob",6),bump,fill(1,0),fill(1,0),
+    claim("deposit","alice",1),fill(1,17),claim("mint","alice",9),
+    fill(1,30),request("alice",5),redeem("alice",9),redeem("bob",0),
+    claim("deposit","bob",6),redeem("bob",4),bump,settle(2,0),
+    claim("redeem","alice",1),settle(2,16),claim("redeem","alice",9),
+    settle(2,17),fill(2,13),claim("deposit","alice",5),redeem("alice",7),
+    bump,settle(3,8),claim("withdraw","bob",5),claim("redeem","alice",7),
+    settle(2,10),fill(1,1),settle(3,8)
+  ]));
   const delegated = e => ({...e,viaOperator:true});
   const grant = enabled => ({op:"setOperator",controller:"alice",enabled});
   cases.push(trace([
@@ -170,11 +182,48 @@ async function inspect(asset,vault,result) {
   return got;
 }
 
+// Assert the conclusions of trace_tracks directly on contract observations
+// for every subhistory that starts with a closed ID. Only a successful,
+// positive fulfillment of this direction and ID can change a pending row.
+function checkLifecycle(events, states) {
+  const owned = (b, c) => BigInt(b[c+"Pending"]) + BigInt(b[c+"Claimable"]);
+  let comparisons = 0;
+  for (const [start, first] of states.entries()) {
+    for (const [side,operation] of [["deposits","fulfillDeposit"],["redemptions","fulfillRedeem"]]) {
+      for (let i=0; i+1<first[side].length; i++) {
+        const b = first[side][i];
+        let funded = 0n;
+        for (let end=start+1; end<states.length; end++) {
+          const e = events[end];
+          const u = states[end][side][i];
+          assert.ok(i+1 < states[end][side].length);
+          if (states[end].result !== null && e.op === operation && e.epoch === String(i+1)) {
+            const y = BigInt(e.shares ?? e.assets);
+            if (y > 0n) {
+              assert.equal(funded,0n);
+              assert.equal(b.output,"0");
+              assert.ok(BigInt(b.input) > 0n);
+              funded = y;
+            }
+          }
+          const pool = BigInt(b.output) + funded;
+          if (pool === 0n) assert.deepEqual(u,b);
+          assert.ok(BigInt(u.output) <= pool);
+          assert.ok(pool * BigInt(u.input) <= BigInt(u.output) * BigInt(b.input));
+          for (const c of ["alice","bob"]) assert.ok(owned(u,c) <= owned(b,c));
+          comparisons++;
+        }
+      }
+    }
+  }
+  return comparisons;
+}
+
 export async function epoch() {
   const artifacts = compile("Epoch.sol",revision,"osaka");
   const cases = histories();
   const expected = lean(cases);
-  let count = 0, rejected = 0;
+  let count = 0, rejected = 0, comparisons = 0;
   const successes = new Set(), errors = new Set();
   for (const [i,t] of cases.entries()) {
     const deploy = await sandbox(artifacts);
@@ -185,18 +234,21 @@ export async function epoch() {
       await asset.call("mint",[who,t[name]]);
       await asset.call("approve",[vault.address,max],who);
     }
+    const states = [];
     for (const [k,e] of t.events.entries()) {
       const {result,error} = await execute(vault,e);
       if (result === null) { rejected++; errors.add(error); }
       else successes.add(e.op);
       const got = await inspect(asset,vault,result);
       assert.deepEqual(got,expected[i][k],JSON.stringify({i,k,e,error}));
+      states.push(got);
       count++;
     }
+    comparisons += checkLifecycle(t.events, states);
   }
   assert.equal(successes.size,10);
   for (const sig of ["ERC7540EpochDepositTooEarly(uint256)","ERC7540EpochDepositEmptyEpoch(uint256)",
     "ERC7540EpochDepositAlreadyFulfilled(uint256)","ERC7540EpochDepositQueueLimitExceeded(address)",
     "ERC7540EpochRedeemQueueLimitExceeded(address)", "ERC7540InsufficientAssets()"]) assert.ok(errors.has(id(sig).slice(0,10)),sig);
-  console.log(`ERC7540 Epoch: ${count} transitions, including ${rejected} reverts across ${cases.length} traces`);
+  console.log(`ERC7540 Epoch: ${count} transitions, including ${rejected} reverts across ${cases.length} traces, ${comparisons} closed-ID subhistories`);
 }

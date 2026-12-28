@@ -88,3 +88,11 @@ authorization and one book per direction/ID. The model uses unbounded
 naturals. It excludes contract execution, transfer limits, token balances,
 yield, reentrancy and solvency. [OpenZeppelin's async strategies](https://docs.openzeppelin.com/community-contracts/erc7540)
 allow other rate policies. No Solidity implementation is certified here.
+
+## Proof checks
+
+`scripts/check.sh` runs [the dependency audit](tests/Audit.lean) and replays
+the library and CLI modules with `leanchecker`. The audit checks every
+imported project theorem, including private and generated lemmas. It
+rejects additional axiom declarations and dependencies outside `propext`,
+`Classical.choice` and `Quot.sound`.

@@ -166,6 +166,30 @@ queries. Its unprotected test methods are unsuitable for deployment.
 | Queue scan and consumption | [EpochQueue.lean](../Vault/OZ/EpochQueue.lean) proves pending barriers, zero-claim identity, exact consumption and noninterference with the other controller's input. [EpochLimits.lean](../Vault/OZ/EpochLimits.lean) proves the 32-slot cap per controller and direction across arbitrary traces. |
 | Pricing and custody | [EpochAccounting.lean](../Vault/OZ/EpochAccounting.lean) and [EpochState.lean](../Vault/OZ/EpochState.lean) prove conservation of cash, solvency and consistent epoch numbering. `mint_residue` and `withdrawal_residue` explain exactly how releasing the final residue affects outstanding shares or available assets. |
 
+### One closed request ID across a history
+
+[EpochLifecycle.lean](../Vault/OZ/EpochLifecycle.lean) tracks one direction
+and one ID after a bump has closed that row. The two directions can use the
+same numeric ID independently. `trace_tracks` covers arbitrary intervening
+transactions, reverts, operator changes and new epochs. It proves all of
+the following properties.
+
+* The row stays closed and neither controller's input grows.
+  `spent_stays_spent` prevents a drained entitlement from reappearing.
+* A pending row stays unchanged until a successful positive fulfillment
+  for that exact direction and ID. `positive_fill_required` proves that a
+  changed pending row has exactly one such fulfillment in its history.
+  Zero fills and rolled-back calls do not count. No funded or exhausted
+  row can acquire a second allocation.
+* The remaining output is bounded by the original output plus the unique
+  allocation. The cross-multiplied remaining price cannot decrease relative
+  to that allocation, including across interleaved claims by the two users.
+
+The EVM suite checks these inequalities and event counts directly on
+165,234 continuous intervals indexed by closed ID and direction. They
+overlap within the same traces. One trace drains Alice's entitlement, leaves
+Bob's in place and posts Alice's next order under a new ID.
+
 ### Replaying a trace
 
 Amounts, request IDs and epoch numbers are decimal strings. The `oz-epoch`
@@ -193,8 +217,8 @@ The [example](../examples/oz-epoch.json) demonstrates three distinct effects.
    4 assets against 2 shares in ID 3. The remaining asset becomes available
    to the vault. A second redemption is rejected.
 
-[Epoch differential suite](../tests/oz/epoch.mjs) checks 619 transitions in
-17 traces, including 98 reverts, full queues in both directions, 128-bit inputs,
+[Epoch differential suite](../tests/oz/epoch.mjs) checks 649 transitions in
+18 traces, including 105 reverts, full queues in both directions, 128-bit inputs,
 zero quotas, operator changes, late fills and mixed histories. Every snapshot
 compares both controllers, request status for every ID, queue membership,
 all four maxima, reserve, supply, liabilities and outstanding shares. The

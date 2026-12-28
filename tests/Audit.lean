@@ -1,4 +1,7 @@
 import Vault
+import Main
+import Lean
+
 #print axioms Vault.ceil_le
 #print axioms Vault.floor_bounds
 #print axioms Vault.ceil_bounds
@@ -112,3 +115,35 @@ import Vault
 #print axioms Vault.OZ.treasury_mono
 #print axioms Vault.OZ.trace_rate
 #print axioms Vault.OZ.closed_wallet
+#print axioms Vault.OZ.Epoch.Progress.idle
+#print axioms Vault.OZ.Epoch.Progress.total
+#print axioms Vault.OZ.Epoch.Progress.still_pending
+#print axioms Vault.OZ.Epoch.Progress.trans
+#print axioms Vault.OZ.Epoch.slice_progress
+#print axioms Vault.OZ.Epoch.drain_progress
+#print axioms Vault.OZ.Epoch.tracks_idle
+#print axioms Vault.OZ.Epoch.tracks_post
+#print axioms Vault.OZ.Epoch.tracks_claim
+#print axioms Vault.OZ.Epoch.tracks_fulfill
+#print axioms Vault.OZ.Epoch.act_tracks
+#print axioms Vault.OZ.Epoch.trace_tracks
+#print axioms Vault.OZ.Epoch.spent_stays_spent
+#print axioms Vault.OZ.Epoch.positive_fill_required
+
+-- Select declarations by their defining modules. This also checks private
+-- helpers and generated lemmas absent from the human-readable list above.
+open Lean in
+run_cmd do
+  let header := (← getEnv).header
+  let mut count : Nat := 0
+  for mod in header.moduleNames, data in header.moduleData do
+    if mod.getRoot == `Vault || mod == `Main then
+      for info in data.constants do
+        if info.isAxiom then throwError "unproved declaration {info.name}"
+        if info.isTheorem then
+          count := count + 1
+          for dep in ← collectAxioms info.name do
+            unless [``propext, ``Classical.choice, ``Quot.sound].contains dep do
+              throwError "unexpected axiom {dep} in {info.name}"
+  if count == 0 then throwError "no theorems imported"
+  logInfo m!"Checked dependencies of {count} theorems including generated declarations"
