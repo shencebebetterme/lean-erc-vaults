@@ -1,3 +1,4 @@
+import Vault.OZ.Json
 import Vault
 import Lean.Data.Json
 
@@ -27,6 +28,8 @@ def snapshot (rate : Pool) (b : Book) : Json :=
 
 def handle (j : Json) : Except String Json := do
   match ← j.getObjValAs? String "mode" with
+  | "oz-quotes" => OZ.Cli.quotes j
+  | "oz-execute" => OZ.Cli.trace j
   | "sync" =>
     let p : Pool := ⟨← j.getObjValAs? Nat "assets", ← j.getObjValAs? Nat "shares"⟩
     let a ← j.getObjValAs? Nat "a"
@@ -54,7 +57,7 @@ def handle (j : Json) : Except String Json := do
       | some b => book := b
       i := i+1
     return Json.mkObj [("valid", .bool true), ("rows", snapshot rate book)]
-  | _ => throw "mode must be sync or async"
+  | _ => throw "unknown vault mode"
 
 
 def emit (input : String) : IO UInt32 := do

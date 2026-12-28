@@ -1,0 +1,10 @@
+{
+  "mode":"oz-execute", "wallet":"1000", "reserve":"0", "owned":"0", "others":"0",
+  "offset":0, "entryBps":"100", "exitBps":"100",
+  "events":[
+    {"op":"deposit","amount":"101"},
+    {"op":"donate","amount":"1"},
+    {"op":"withdraw","amount":"1000"},
+    {"op":"redeem","amount":"100"}
+  ]
+}

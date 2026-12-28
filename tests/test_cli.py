@@ -1,3 +1,4 @@
+from pathlib import Path
 from fractions import Fraction
 from itertools import product
 import json
@@ -65,3 +66,15 @@ mixed = trace(0, a, b)
 mixed["events"][1]["id"] = 3
 run([mixed, dict(trace(0), rateDen=0), dict(cases[0], actualBps=9)], 2)
 print(f"{len(cases)} rational quote comparisons and 15 trace/input checks passed")
+
+
+quotes = json.loads(Path("examples/oz-quotes.json").read_text())
+history = json.loads(Path("examples/oz-execute.json").read_text())
+q, tx = run([quotes, history])
+assert q == dict(convertToAssets="99", convertToShares="91", previewDeposit="90",
+                 previewMint="100", previewWithdraw="93", previewRedeem="98")
+assert tx[2] == dict(tx[1], result=None)
+assert tx[-1] == dict(wallet="997", reserve="1", treasury="2", supply="0",
+                      owned="0", result="99", maxWithdraw="0")
+run([dict(quotes, offset=256), dict(quotes, s=str(2**256)), dict(quotes, a="001"),
+     dict(quotes, a=101), dict(history, reserve=str(2**256-1))], 2)

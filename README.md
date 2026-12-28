@@ -18,6 +18,14 @@ Install Elan and Python 3.10+. No external Lean dependencies. With no file,
 `valid:false` with a zero-based index and the last accepted state (exit 0).
 Invalid model parameters or malformed required fields produce an error (exit 2).
 
+## OpenZeppelin differential tests
+
+[Reproduce the Solidity comparison](docs/openzeppelin.md) or try
+`lake exe vault examples/oz-execute.json`. The OZ modes include separate
+entry and exit fees, decimal offsets, uint256 checks, actual token transfers
+and rollback in the reference ledger. Run `npm ci --ignore-scripts && npm test`
+with Node 24 and Git to include EVM tests.
+
 ## Synchronous quotes
 
 [ERC-4626](https://eips.ethereum.org/EIPS/eip-4626) leaves room for different

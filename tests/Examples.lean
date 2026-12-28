@@ -9,3 +9,9 @@ example : [Event.request 5 8, .claim 5 1].foldlM (step 1) {} = none := by decide
 example : [Event.request 5 8, .fill none 1 2, .claim 5 4, .claim 5 1].foldlM (step 1) {} =
     none := by decide
 example : [Event.request 5 3, .fill none 1 2].foldlM (step 1) {} = none := by decide
+
+-- With a 1% fee the net quote on 102 is 100. The fee transfer on 100 is only 1.
+example : net 102 100 = 100 ∧ gross 100 100 = 101 := by decide
+example : OZ.checked ⟨0,0,0⟩ ⟨2^200,2^200⟩ .previewDeposit (2^180) = some (2^180) := by decide
+example : OZ.checked ⟨78,0,0⟩ ⟨0,0⟩ .convertToAssets 0 = none := by decide
+example : OZ.checked ⟨0,0,1⟩ ⟨9,0⟩ .previewWithdraw (OZ.limit-1) = none := by decide
