@@ -6,4 +6,7 @@ lake build
 lake env lean -DwarningAsError=true tests/Examples.lean
 lake env lean -DwarningAsError=true tests/Audit.lean
 lake env leanchecker Vault Main
+for proof in examples/proofs/*.lean; do
+  lake env lean -DwarningAsError=true "$proof"
+done
 python3 tests/test_cli.py

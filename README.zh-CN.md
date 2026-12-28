@@ -76,6 +76,9 @@ lake env lean -DwarningAsError=true "$proofdir/Epoch.lean"
 执行本地 EVM，输出实际观测值和每次回退的错误选择器。全部相符返回 0，
 字段差异返回 1 并标出第一个不同的位置，输入或工具失败返回 2。
 省略 `--certificate` 可只看 JSON 报告。证明文件只新建，不覆盖已有文件。
+可以直接阅读 [Epoch 证明](examples/proofs/epoch.lean)，也可以运行 `scripts/check.sh`
+离线复核[全部四份证明](examples/proofs)。`npm run test:oz` 会在本地 EVM 重跑示例，
+逐字节核对重新生成的证明与仓库中的文件。
 
 `agrees` 对六种报价或每步返回值和账本状态逐项重算。状态轨迹还会证明最终状态
 对应、每步现金守恒，以及同步账本的余额上界或异步账本的偿付能力。导出的文件

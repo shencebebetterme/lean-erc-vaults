@@ -11,7 +11,9 @@ export async function replay(cache) {
     assert.ok(report.match,JSON.stringify(report.mismatch));
     const observed = report.observed;
     const proof = certificate(t,observed);
-    assert.match(checkCertificate(proof), /'ConcreteVault.agrees'/);
+    assert.equal(proof,readFileSync("examples/proofs/"+name+".lean","utf8"),
+      "saved proof differs from EVM observations for "+name);
+    assert.match(checkCertificate(proof), /'ConcreteVault\.\w+\.agrees'/);
     if (name === "execute") {
       const altered = structuredClone(observed);
       altered[1].reserve = String(BigInt(altered[1].reserve)+1n);

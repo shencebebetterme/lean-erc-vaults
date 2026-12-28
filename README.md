@@ -30,6 +30,8 @@ with Node 24 and Git to include EVM tests.
 Run `node scripts/compare.mjs examples/oz-execute.json` for the observed
 EVM balances and revert selectors. Add `--certificate Report.lean` to create
 a replayable proof in a new file. The same command supports all four OZ modes.
+Inspect the [saved Epoch proof](examples/proofs/epoch.lean) or run
+`scripts/check.sh` to recheck [all four proofs](examples/proofs) without Node.
 
 Use `lake exe vault examples/oz-admin.json` for a two-controller ERC-7540
 Admin trace with blended rates, operator checks and a rejected fulfillment.

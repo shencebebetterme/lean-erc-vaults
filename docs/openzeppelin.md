@@ -66,9 +66,17 @@ Rechecking the file requires the same Lean library and no EVM, Node or RPC.
 For long histories, generating and reducing all literals can consume
 substantial memory. Start with a short reproducible case.
 
-[Regression checks](../tests/oz/replay.mjs) verify four EVM-derived proofs,
-then change one reserve value from 101 to 102 and require rejection by the
-kernel. Further tests compare 30 state calls at the uint256 and offset
+Inspect the four checked-in proofs for [quotes](../examples/proofs/quotes.lean),
+[execution](../examples/proofs/execute.lean), [Admin](../examples/proofs/admin.lean)
+and [Epoch](../examples/proofs/epoch.lean). Run [scripts/check.sh](../scripts/check.sh)
+to recheck them offline with the Lean toolchain installed. The
+[EVM regression checks](../tests/oz/replay.mjs) in `npm run test:oz` regenerate
+each proof in memory and compare it byte for byte with the saved file. When
+updating a fixture, export to a fresh path as above and review the diff
+against the saved proof before replacing it.
+
+The tests also change one reserve value from 101 to 102 and require rejection
+by the kernel. Further tests compare 30 state calls at the uint256 and offset
 boundaries. A successful donation can coexist with a reverting maxWithdraw
 query. The JSON representation uses null for the latter.
 
