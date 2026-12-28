@@ -53,18 +53,28 @@ const address = createAddressFromString;
 export async function sandbox({contracts, hardfork}) {
   const evm = await createEVM({common:new Common({chain:Mainnet, hardfork})});
   assert.equal(evm.common.hardfork(), hardfork);
+  // Each top-level deployment or call is independent. Keep committed
+  // storage but discard the per-transaction refund and warm-access context.
+  async function transaction(options) {
+    try {
+      return await evm.runCall(options);
+    } finally {
+      evm.stateManager.originalStorageCache.clear();
+      await evm.journal.cleanup();
+    }
+  }
   return async function deploy(name, ...args) {
     const artifact = contracts[name];
     const iface = new Interface(artifact.abi);
     const init = concat(["0x" + artifact.evm.bytecode.object, iface.encodeDeploy(args)]);
-    const { createdAddress, execResult } = await evm.runCall({
+    const { createdAddress, execResult } = await transaction({
       caller: address(user), data: getBytes(init), gasLimit: 20_000_000n
     });
     assert.ok(!execResult.exceptionError && createdAddress,
       `deploy ${name} failed: ${execResult.exceptionError?.error} ${hexlify(execResult.returnValue)}`);
     async function call(method, args = [], sender = user, allowRevert = false) {
       const data = getBytes(iface.encodeFunctionData(method, args));
-      const { execResult: result } = await evm.runCall({
+      const { execResult: result } = await transaction({
         caller: address(sender), to: createdAddress, data,
         isStatic: iface.getFunction(method).constant, gasLimit: 10_000_000n
       });
