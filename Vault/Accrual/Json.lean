@@ -30,7 +30,7 @@ private def entry (e : Abi.Log) : Json := Json.mkObj [
   ("address", hex 40 e.emitter), ("topics", toJson (e.topics.map (hex 64))),
   ("data", toJson ("0x" ++ words e.words))]
 
-private def transaction (c : Abi.Call) : Json :=
+def transaction (c : Abi.Call) : Json :=
   let out := match c.output with
     | .empty => toJson "0x"
     | .word n => hex 64 n

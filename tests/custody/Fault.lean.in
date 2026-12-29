@@ -1,0 +1,41 @@
+import Vault.Custody.History
+
+/- The offline suite supplies only locally encoded literals from the
+   three recordings. No imported proof or input-supplied tactic. -/
+open Vault.Custody
+namespace ObservedCustody
+set_option maxRecDepth 65536
+set_option maxHeartbeats 20000000
+
+def regular : Record := REGULAR
+def late : Record := LATE
+def fault : Record := FAULT
+
+def managerView (f : Frame) := (f.action, f.success, f.call.output, f.after.row, f.after.maxMint)
+
+theorem accepted : check regular = true ∧ check late = true ∧ regular ≠ late :=
+  by decide +kernel
+
+theorem sameManagerView :
+    regular.steps.map managerView = fault.steps.map managerView := by decide +kernel
+
+theorem suppliesStillBalance : ∀ f ∈ fault.steps,
+    let b := f.after
+    b.ownerAssets + b.escrowAssets + b.receiverAssets = b.assetSupply ∧
+    b.escrowShares + b.receiverShares = b.shareSupply := by decide +kernel
+
+theorem observedOverpayment :
+    regular.steps.take 7 = fault.steps.take 7 ∧
+    (journal fault 8).flow.cancelled = 20 ∧ (journal fault 8).flow.refunds = 40 ∧
+    (journal fault 8).last.receiverAssets = 40 := by decide +kernel
+
+theorem violation : ¬ (∀ n, Balanced (journal fault n)) := by
+  intro h
+  exact absurd (h 8).1 (by decide +kernel)
+
+theorem refused : check fault = false := by decide +kernel
+
+theorem cannotCertify (h : check fault = true) : False :=
+  violation (every_prefix h)
+
+end ObservedCustody

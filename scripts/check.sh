@@ -15,3 +15,4 @@ python3 tests/test_cancel.py
 python3 tests/test_multi.py
 python3 tests/test_accrual.py
 python3 tests/test_accrual_evidence.py
+python3 tests/test_custody.py

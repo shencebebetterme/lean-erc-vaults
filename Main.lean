@@ -4,6 +4,7 @@ import Vault.OZ.EpochJson
 import Vault.OZ.Json
 import Vault
 import Lean.Data.Json
+import Vault.Custody.Json
 
 open Lean Vault
 
@@ -36,6 +37,7 @@ def handle (j : Json) : Except String Json := do
   | "multi" => Multi.Cli.handle j
   | "multi-trace" => Multi.Abi.handle j
   | "cancel" => Cancel.Cli.handle j
+  | "custody-evm" => Custody.Cli.handle j
   | "oz-admin" => OZ.Cli.admin j
   | "oz-epoch" => OZ.Cli.epoch j
   | "oz-quotes" => OZ.Cli.quotes j

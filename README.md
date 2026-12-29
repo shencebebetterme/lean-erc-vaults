@@ -23,6 +23,87 @@ Install Elan and Python 3.10+. No external Lean dependencies. With no file,
 `valid:false` with a zero-based index and the last accepted state (exit 0).
 Invalid model parameters or malformed required fields produce an error (exit 2).
 
+## Detecting a double refund during partial fills
+
+A controller posts 70 assets and then 30. The vault fills 30. The controller
+requests cancellation, claims 24 shares for 12 of the filled assets, then
+receives a settlement approving another 10 assets for shares and 20 for a
+refund. The next pull should transfer 20 assets. In a [faulty local EVM
+run](examples/custody-double-refund.evm.json) the escrow transfers 20 twice.
+The vault still returns 20 and both tokens' supplies still balance. The
+first eight calls show why a separate refund bound matters. Even after the
+extra transfer, the receiver has only 24 shares and 40 assets, below the
+overall budget of 200 share units.
+
+| Recording | Fill and refund approved while locked | Final shares received | Final assets refunded |
+| --- | --- | ---: | ---: |
+| [Original](examples/custody.evm.json) | 10 and 20 | 102 | 64 |
+| [More filled before cancellation completes](examples/custody-late-fill.evm.json) | 18 and 12 | 118 | 56 |
+| [Duplicate transfer](examples/custody-double-refund.evm.json) | 10 and 20 | 102 | 84 |
+
+Both accepted schedules have 21 calls, including four reverts. Both post
+115 assets in total. A fresh deposit of 15 arrives before the previous
+refund of 40 is collected. The [checker](scripts/verify_custody.py)
+compares the ABI calls, success flags, return or revert bytes, ordered logs
+and twelve getter values before the run and after each call.
+
+```sh
+lake build
+out="$(mktemp -d)"
+python3 scripts/verify_custody.py examples/custody.evm.json --write "$out/Proof.lean"
+python3 scripts/verify_custody.py examples/custody.evm.json --verify "$out/Proof.lean"
+python3 scripts/verify_custody.py examples/custody-late-fill.evm.json
+status=0
+python3 scripts/verify_custody.py examples/custody-double-refund.evm.json --verify examples/proofs/custody-double-refund.lean || status=$?
+test "$status" -eq 1
+```
+
+Exit 0 means agreement. Exit 1 reports the first mismatch. A duplicate
+positive refund transfer at index 7 produces a [proof of rejection](examples/proofs/custody-double-refund.lean)
+with `--write`, and its verification also exits 1. Other mismatches
+produce diagnostics only. Invalid input, stale proofs and tool errors exit
+2. Both certificate commands reconstruct source from the typed record,
+bind the original JSON bytes by SHA-256 outside Lean and run Lean with
+`--trust=0` on fresh source only. Verification compares the supplied file
+byte for byte first. Writing requires a new path.
+
+The [positive certificate](examples/proofs/custody.lean) invokes
+[`every_prefix`](Vault/Custody/History.lean). It sums actual ERC-20 transfers
+and vault settlement events independently at each prefix. Refunds cannot
+exceed cancellations. Shares paid cannot exceed twice the filled assets.
+The proof reconciles both balances, open claims, escrow backing and the
+cancellation lock. `no_repeat` rules out paying a drained balance again
+until another matching settlement. `observed_rollback` gives unchanged
+readings and empty logs on reverts.
+
+Use a UTF-8 `custody-evm` object of at most 1 MiB with an initial reading
+and 1–64 steps. Follow the example keys exactly. Action amounts are
+canonical unsigned decimal uint64 strings. The [ABI model](Vault/Custody/Abi.lean)
+uses the fixed local deployment and unpacks three amounts across a word
+boundary in the 81-byte callback. The model assumes bounded, authorized
+callbacks, request ID zero, one deposit owner, a distinct receiver, two
+shares per asset, 1,000 owner assets and 2,000 prefunded shares. These are
+fixture policies beyond the [ERC lifecycle](docs/cancellation.md).
+The host supplies JSON and ABI decoding, complete observations, deployment
+identity and getter results. The proof covers the record. It gives no
+bytecode equivalence, live-chain, redemption or variable-price guarantee.
+
+To recapture all three records, use Node 24 and Git. The runner compiles
+unmodified Centrifuge v3.3.0 AsyncVault and AsyncRequestManager plus
+OpenZeppelin v5.7.0 ERC20Mock tokens on an in-process Cancun EVM. The
+[local substitute escrow](tests/custody/Escrow.sol) injects the fault.
+The registry, gateway and spoke are also local test fixtures. The
+[comparison](tests/custody/run.mjs) covers 461 matching calls with 113
+reverts and a separate 21-call fault run. The [offline tests](tests/test_custody.py)
+reject 571 mutations and 20 malformed or unsupported records.
+
+```sh
+npm ci --ignore-scripts
+npm run test:custody
+out="$(mktemp -d)"
+node tests/custody/capture.mjs "$out/custody.evm.json" "$out/custody-late-fill.evm.json" "$out/custody-double-refund.evm.json"
+```
+
 ## Interest, management fees and high-water marks
 
 A vault opens with 10,000 assets and 10,000 shares. After a year it earns

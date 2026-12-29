@@ -19,7 +19,8 @@ function ensure(repo, sha) {
   }
 }
 
-export function compile() {
+export function compile({custody = false} = {}) {
+  const fixture = custody ? "../custody/Escrow.sol" : "Environment.sol";
   assert.match(solc.version(), /^0\.8\.28\+/);
   ensure("centrifuge/protocol", revision);
   assert.equal(git("rev-parse", revision + ":lib/forge-std").trim(), forge);
@@ -31,7 +32,7 @@ export function compile() {
     sources: {
       [vault]: {content: git("show", revision + ":" + vault)},
       [manager]: {content: git("show", revision + ":" + manager)},
-      "Environment.sol": {content: readFileSync(new URL("Environment.sol", import.meta.url), "utf8")}
+      "Environment.sol": {content: readFileSync(new URL(fixture, import.meta.url), "utf8")}
     },
     settings: {
       optimizer: {enabled: true, runs: 1}, evmVersion: "cancun",

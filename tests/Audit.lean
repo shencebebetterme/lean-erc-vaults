@@ -215,3 +215,14 @@ run_cmd do
               throwError "unexpected axiom {dep} in {info.name}"
   if count == 0 then throwError "no theorems imported"
   logInfo m!"Checked dependencies of {count} theorems including generated declarations"
+
+#print axioms Vault.Custody.transition_safe
+#print axioms Vault.Custody.rollback
+#print axioms Vault.Custody.callback_units
+#print axioms Vault.Custody.known_revert
+#print axioms Vault.Custody.collect_call
+#print axioms Vault.Custody.project_step
+#print axioms Vault.Custody.project_balanced
+#print axioms Vault.Custody.every_prefix
+#print axioms Vault.Custody.no_repeat
+#print axioms Vault.Custody.observed_rollback

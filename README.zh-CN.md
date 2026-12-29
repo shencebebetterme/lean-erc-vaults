@@ -21,6 +21,71 @@ scripts/check.sh
 需要 Elan 和 Python 3.10+。不传文件时每行输入一条 JSON。`async` 模式的非法状态转换返回
 valid=false、从 0 开始的失败位置和上一个合法状态。参数或语法错误退出码为 2。
 
+## 部分成交与撤销交错时，如何发现重复退款
+
+控制人先后存入 70 和 30 单位资产。金库先成交 30，控制人申请撤销后，用其中
+12 单位领取 24 份额。随后一笔结算又成交 10，并批准退款 20。下一次领取应
+转出 20。[本地 EVM 反例](examples/custody-double-refund.evm.json)中，托管合约
+把这 20 转了两次。金库仍返回 20，两种代币的总量也都守恒。此时刚好执行完
+前 8 次调用，收款人拥有 24 份额和 40 单位资产，折合 104 份额，仍低于已投入的
+200 份额等值上限。单独核对已批准的退款，就能当场发现超付。
+
+| 记录 | 撤销锁定期间新增成交与批准退款 | 最终收到份额 | 最终收到退款资产 |
+| --- | --- | ---: | ---: |
+| [原始执行](examples/custody.evm.json) | 10 和 20 | 102 | 64 |
+| [撤销完成前成交更多](examples/custody-late-fill.evm.json) | 18 和 12 | 118 | 56 |
+| [重复转账](examples/custody-double-refund.evm.json) | 10 和 20 | 102 | 84 |
+
+两条通过的记录各有 21 次调用，其中 4 次回滚。两者都累计投入 115 单位资产，
+在上一笔 40 退款领取前又接受了 15 的新存款。[检查器](scripts/verify_custody.py)
+比对 ABI 调用、成功标志、返回或回滚字节、有序日志，以及初始和每次调用后的 12 项读数。
+
+```sh
+lake build
+out="$(mktemp -d)"
+python3 scripts/verify_custody.py examples/custody.evm.json --write "$out/Proof.lean"
+python3 scripts/verify_custody.py examples/custody.evm.json --verify "$out/Proof.lean"
+python3 scripts/verify_custody.py examples/custody-late-fill.evm.json
+status=0
+python3 scripts/verify_custody.py examples/custody-double-refund.evm.json --verify examples/proofs/custody-double-refund.lean || status=$?
+test "$status" -eq 1
+```
+
+一致时退出 0，首次不匹配时退出 1。索引 7 的正额退款重复转账可用 `--write`
+生成[拒绝证书](examples/proofs/custody-double-refund.lean)，该证书复验成功也退出 1。
+其他不一致只给诊断。输入错误、证书过期或工具失败退出 2。两条证书命令都从
+类型化记录重建源码，在 Lean 外用 SHA-256 绑定原始 JSON 字节，再以 `--trust=0`
+检查自行生成的新文件。复验先逐字节比较传入的证书。写入路径须为新文件。
+
+[正例证书](examples/proofs/custody.lean)调用 [`every_prefix`](Vault/Custody/History.lean)，
+对每个前缀分别累加 ERC-20 转账与金库结算事件。退款不超过获批撤销额，已付份额
+不超过成交资产的两倍。证明还核对两种余额、可领债务、托管储备与撤销锁。
+`no_repeat` 说明可领余额清零后，须有对应的新结算才能再次支付。
+`observed_rollback` 说明回滚后读数不变且没有保留日志。
+
+输入是至多 1 MiB 的 UTF-8 `custody-evm` 对象，包含初始读数和 1 至 64 步，
+字段须与示例一致。操作数量为无前导零的 uint64 十进制字符串。
+[ABI 模型](Vault/Custody/Abi.lean)固定本地部署地址，并从 81 字节回调中跨字边界
+还原三个金额。假设回调经过授权且不超过待处理额，使用请求 ID 零、单一存款所有人、
+独立收款人，每单位资产兑换两份额。初始所有人持有 1,000 单位资产，托管预备
+2,000 份额。这些是测试模型选择，[ERC 生命周期](docs/cancellation.md)另有说明。
+宿主负责 JSON 和 ABI 解码、记录完整性、部署身份与读数来源。证明只覆盖记录，
+不保证字节码等价、真实链上行为、赎回或浮动价格下的性质。
+
+用 Node 24 和 Git 复采三份记录。本地 Cancun EVM 执行未修改的 Centrifuge v3.3.0
+AsyncVault、AsyncRequestManager 和 OpenZeppelin v5.7.0 ERC20Mock 代币。
+故障注入位于[本地替代托管合约](tests/custody/Escrow.sol)，注册表、网关与 spoke
+也由本地测试环境替代。[差分测试](tests/custody/run.mjs)核对 461 次调用及其中的
+113 次回滚，另跑一条 21 步的故障记录。[离线测试](tests/test_custody.py)
+拒绝 571 个篡改样本和 20 个格式错误或超出范围的输入。
+
+```sh
+npm ci --ignore-scripts
+npm run test:custody
+out="$(mktemp -d)"
+node tests/custody/capture.mjs "$out/custody.evm.json" "$out/custody-late-fill.evm.json" "$out/custody-double-refund.evm.json"
+```
+
 ## 计息、管理费与高水位
 
 初始存入 10,000 单位资产，得到 10,000 份额。第一年收益 1,000，管理费 200，
