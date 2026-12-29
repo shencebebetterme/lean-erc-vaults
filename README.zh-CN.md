@@ -1,6 +1,6 @@
-# Lean 金库标准
+# Lean ERC Vaults · ERC 金库
 
-[English 与证明索引](README.md) · [Lean 项目目录](https://github.com/shencebebetterme/lean-portfolio)
+[English 与证明索引](README.md) · [Lean 项目目录](https://github.com/shencebebetterme/lean-portfolio/blob/main/README.zh-CN.md)
 
 ```sh
 lake build

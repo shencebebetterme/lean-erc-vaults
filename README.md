@@ -1,6 +1,6 @@
-# Lean Vault Standards
+# Lean ERC Vaults
 
-[中文说明](README.zh-CN.md) · [Lean portfolio](https://github.com/shencebebetterme/lean-portfolio)
+[中文说明](README.zh-CN.md) · [Lean Portfolio](https://github.com/shencebebetterme/lean-portfolio)
 
 Can a holder redeem shares through a different asset? How much can a
 controller claim after a partial fill? These Lean 4.35.0 reference models
