@@ -1,10 +1,12 @@
 # Lean ERC Vaults
 
-[中文说明](README.zh-CN.md) · [Lean Portfolio](https://github.com/shencebebetterme/lean-portfolio)
+[中文说明](README.zh-CN.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
 
-Can a holder redeem shares through a different asset? How much can a
-controller claim after a partial fill? These Lean 4.35.0 reference models
-give executable answers and prove accounting properties over arbitrary histories.
+Model vault deposits, redemptions, asynchronous claims and cancellations in Lean 4. Check share accounting against recorded contract calls and receipts. Interest, fees and high-water marks follow explicit model policies beyond the ERC interfaces.
+
+[Replay a proof](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-erc-vaults)
+
+## Run the vault checks
 
 ```sh
 lake build

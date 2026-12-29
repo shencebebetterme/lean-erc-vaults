@@ -1,6 +1,12 @@
 # Lean ERC Vaults · ERC 金库
 
-[English 与证明索引](README.md) · [Lean 项目目录](https://github.com/shencebebetterme/lean-portfolio/blob/main/README.zh-CN.md)
+[English 与证明索引](README.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory/blob/main/README.zh-CN.md)
+
+用 Lean 4 建模金库存款、赎回、异步领取和撤销，并用合约调用与回执核对份额账目。利息、费用和高水位采用单独声明的模型策略，超出 ERC 接口本身的要求。
+
+[复验命令与证明](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-erc-vaults)
+
+## 运行金库检查
 
 ```sh
 lake build
