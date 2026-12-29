@@ -21,6 +21,62 @@ Install Elan and Python 3.10+. No external Lean dependencies. With no file,
 `valid:false` with a zero-based index and the last accepted state (exit 0).
 Invalid model parameters or malformed required fields produce an error (exit 2).
 
+## Interest, management fees and high-water marks
+
+A vault opens with 10,000 assets and 10,000 shares. After a year it earns
+1,000, pays 200 for management and pays 160 on the remaining 800 gain.
+The high-water mark is 10,800. After a loss, assets recover from 9,492 to
+10,252 before performance fees. The old mark still stands. Charging 20%
+of that 760 recovery would take 152 too much.
+
+```sh
+.lake/build/bin/vault examples/accrual.json
+.lake/build/bin/vault examples/accrual.evm.json
+.lake/build/bin/vault examples/accrual-invalid.json  # mismatch at index 3, exit 1
+lake env lean examples/proofs/accrual.lean
+```
+
+The [input](examples/accrual.json) uses canonical unsigned decimal strings.
+Times are uint64 seconds. Loss and positive initial capital fit uint128.
+Rates are 0–10,000 basis points. Each checkpoint uses opening assets times
+annual rate times elapsed seconds divided by 315,360,000,000, rounded down,
+for both interest and management. Subtract losses after interest, cap
+management at remaining assets, then charge the floored performance fee
+only on amounts above the old mark. Raise the mark to the larger of its
+old value and assets before performance fees, even when the fee rounds to
+zero. Checkpoint frequency can affect compounding and rounding.
+Non-increasing time, uncovered loss or uint128 overflow of assets before
+loss or cumulative income reverts the whole checkpoint. Replay continues.
+
+[Ledger.lean](Vault/Accrual/Ledger.lean) proves for arbitrary histories that
+assets + losses + both fees = initial assets + income at every step
+(`every_frame`, performance rate ≤ 10,000), and accepted times cannot be
+reused (`no_repeat`). The sum of assessed gains equals the increase in the
+mark (`unique_basis`). Total performance fees cannot exceed a single floored
+charge on that increase (`aggregate_cap`).
+
+To reproduce the [normalized trace](examples/accrual.evm.json) and generate
+a new [kernel certificate](examples/proofs/accrual.lean), use Node 24 and Git.
+
+```sh
+npm ci --ignore-scripts
+npm run test:accrual
+node scripts/compare.mjs examples/accrual.json --certificate Report.lean > trace.json
+.lake/build/bin/vault trace.json
+lake env lean Report.lean
+```
+
+The checker exits 0 for agreement including modeled reverts, 1 for the first
+different frame or length, and 2 for invalid input/configuration. The
+[differential test](tests/accrual/run.mjs) exercises 114 checkpoints including
+18 reverts. The [Solidity fixture](tests/oz/Accrual.sol) uses OpenZeppelin
+v5.7.0 ERC-4626 deposit and balance reads, mock token mint/burn and actual
+fee transfers on a local EVM. The fee policy is specific to this fixture.
+ERC-4626 supplies the vault interface. Assume fixed shares after deposit,
+a trusted clock and loss feed, and no outside transfers. The proof covers
+normalized observations. It trusts extraction and excludes bytecode
+correctness, access control, variable supply and live-chain data.
+
 ## ERC-7575 shared shares across assets
 
 In [a nine-call replay](examples/multi.json), Alice deposits seven A for

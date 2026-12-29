@@ -1,0 +1,143 @@
+{
+  "mode": "accrual-trace",
+  "input": {
+    "mode": "accrual",
+    "time": "0",
+    "assets": "10000",
+    "interestBps": "1000",
+    "managementBps": "200",
+    "performanceBps": "2000",
+    "ticks": [
+      {
+        "time": "31536000",
+        "loss": "0"
+      },
+      {
+        "time": "31536000",
+        "loss": "1"
+      },
+      {
+        "time": "63072000",
+        "loss": "2000"
+      },
+      {
+        "time": "94608000",
+        "loss": "0"
+      },
+      {
+        "time": "100000000",
+        "loss": "99999"
+      },
+      {
+        "time": "126144000",
+        "loss": "0"
+      },
+      {
+        "time": "126144001",
+        "loss": "0"
+      },
+      {
+        "time": "31536000",
+        "loss": "0"
+      }
+    ]
+  },
+  "observed": [
+    {
+      "accepted": true,
+      "time": "31536000",
+      "totalAssets": "10640",
+      "totalSupply": "10000",
+      "mark": "10800",
+      "income": "1000",
+      "losses": "0",
+      "management": "200",
+      "performance": "160",
+      "treasury": "360"
+    },
+    {
+      "accepted": false,
+      "time": "31536000",
+      "totalAssets": "10640",
+      "totalSupply": "10000",
+      "mark": "10800",
+      "income": "1000",
+      "losses": "0",
+      "management": "200",
+      "performance": "160",
+      "treasury": "360"
+    },
+    {
+      "accepted": true,
+      "time": "63072000",
+      "totalAssets": "9492",
+      "totalSupply": "10000",
+      "mark": "10800",
+      "income": "2064",
+      "losses": "2000",
+      "management": "412",
+      "performance": "160",
+      "treasury": "572"
+    },
+    {
+      "accepted": true,
+      "time": "94608000",
+      "totalAssets": "10252",
+      "totalSupply": "10000",
+      "mark": "10800",
+      "income": "3013",
+      "losses": "2000",
+      "management": "601",
+      "performance": "160",
+      "treasury": "761"
+    },
+    {
+      "accepted": false,
+      "time": "94608000",
+      "totalAssets": "10252",
+      "totalSupply": "10000",
+      "mark": "10800",
+      "income": "3013",
+      "losses": "2000",
+      "management": "601",
+      "performance": "160",
+      "treasury": "761"
+    },
+    {
+      "accepted": true,
+      "time": "126144000",
+      "totalAssets": "11018",
+      "totalSupply": "10000",
+      "mark": "11072",
+      "income": "4038",
+      "losses": "2000",
+      "management": "806",
+      "performance": "214",
+      "treasury": "1020"
+    },
+    {
+      "accepted": true,
+      "time": "126144001",
+      "totalAssets": "11018",
+      "totalSupply": "10000",
+      "mark": "11072",
+      "income": "4038",
+      "losses": "2000",
+      "management": "806",
+      "performance": "214",
+      "treasury": "1020"
+    },
+    {
+      "accepted": false,
+      "time": "126144001",
+      "totalAssets": "11018",
+      "totalSupply": "10000",
+      "mark": "11072",
+      "income": "4038",
+      "losses": "2000",
+      "management": "806",
+      "performance": "214",
+      "treasury": "1020"
+    }
+  ]
+}

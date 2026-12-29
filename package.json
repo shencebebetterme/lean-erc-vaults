@@ -2,8 +2,9 @@
   "name": "lean-erc-vaults",
   "private": true,
   "scripts": {
-    "test": "scripts/check.sh && npm run test:oz && npm run test:centrifuge && npm run test:multi",
+    "test": "scripts/check.sh && npm run test:oz && npm run test:centrifuge && npm run test:multi && npm run test:accrual",
     "test:multi": "node tests/multi/run.mjs",
+    "test:accrual": "node tests/accrual/run.mjs",
     "test:centrifuge": "node tests/centrifuge/run.mjs",
     "test:oz": "node tests/oz/run.mjs",
     "compare": "node scripts/compare.mjs",

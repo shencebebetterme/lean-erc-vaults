@@ -15,6 +15,49 @@ scripts/check.sh
 需要 Elan 和 Python 3.10+。不传文件时每行输入一条 JSON。`async` 模式的非法状态转换返回
 valid=false、从 0 开始的失败位置和上一个合法状态。参数或语法错误退出码为 2。
 
+## 计息、管理费与高水位
+
+初始存入 10,000 单位资产，得到 10,000 份额。第一年收益 1,000，管理费 200，
+剩余收益 800 对应业绩费 160，高水位为 10,800。亏损后资产从 9,492 回升到
+10,252，仍低于原高水位。若对回升的 760 再收 20%，就会多扣 152。
+
+```sh
+.lake/build/bin/vault examples/accrual.json
+.lake/build/bin/vault examples/accrual.evm.json
+.lake/build/bin/vault examples/accrual-invalid.json  # 索引 3 不匹配，退出码 1
+lake env lean examples/proofs/accrual.lean
+```
+
+[输入](examples/accrual.json)使用无前导零的无符号十进制字符串。时间为 uint64 秒，
+亏损额和正初始本金为 uint128，费率和利率取 0 至 10,000 个基点。每次结算以期初资产
+乘年率基点数及经过秒数，再除以 315,360,000,000 向下取整，分别计算收益与管理费。
+先计息再扣亏损，管理费最多扣完剩余资产。只对超过旧高水位的部分计提业绩费，向下取整。
+即使业绩费舍入为零，高水位也更新为旧值与扣业绩费前资产额的较大者。
+结算频率会影响复利和舍入。时间未递增、亏损超过可用资产、扣亏损前资产或累计收益
+超出 uint128 时，整步回滚，后续继续。
+
+[会计证明](Vault/Accrual/Ledger.lean)覆盖任意历史。业绩费率不超过 10,000 基点时，
+每步都有资产加累计亏损和两项累计费用等于本金加累计收益（`every_frame`）。
+已接受的时间不能重复结算（`no_repeat`），累计业绩计费基数恰等于高水位增量
+（`unique_basis`），累计业绩费不超过对该增量一次计费向下取整的结果（`aggregate_cap`）。
+
+使用 Node 24 和 Git 重建[标准化记录](examples/accrual.evm.json)及[内核证书](examples/proofs/accrual.lean)。
+
+```sh
+npm ci --ignore-scripts
+npm run test:accrual
+node scripts/compare.mjs examples/accrual.json --certificate Report.lean > trace.json
+.lake/build/bin/vault trace.json
+lake env lean Report.lean
+```
+
+记录一致时退出 0，包括符合预期的回滚。首个状态差异或长度不符退出 1，输入或配置错误退出 2。
+[差分测试](tests/accrual/run.mjs)核对 114 次结算，其中 18 次回滚。[测试合约](tests/oz/Accrual.sol)
+在本地 EVM 使用 OpenZeppelin v5.7.0 ERC-4626 的存款和余额查询，模拟代币增发与销毁，
+并实际转账支付费用。ERC-4626 提供接口，计费政策由测试合约自定。假设存入后份额固定、
+时间和亏损输入可信且无外部转账。证书核对标准化记录，信任提取过程，未验证字节码、
+访问控制、份额变化及链上数据真实性。
+
 ## ERC-7575 多资产入口与共享份额
 
 [九步示例](examples/multi.json)里，甲存入 7 个 A，为乙获得 8 个份额。按报价可换

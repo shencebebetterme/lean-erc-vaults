@@ -12,3 +12,4 @@ done
 python3 tests/test_cli.py
 python3 tests/test_cancel.py
 python3 tests/test_multi.py
+python3 tests/test_accrual.py

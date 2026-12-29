@@ -183,6 +183,15 @@ import Lean
 #print axioms Vault.Multi.outside_bound
 #print axioms Vault.Multi.every_frame
 
+#print axioms Vault.Accrual.annual_floor
+#print axioms Vault.Accrual.incentive_floor
+#print axioms Vault.Accrual.recovery_free
+#print axioms Vault.Accrual.monotone
+#print axioms Vault.Accrual.every_frame
+#print axioms Vault.Accrual.no_repeat
+#print axioms Vault.Accrual.unique_basis
+#print axioms Vault.Accrual.aggregate_cap
+
 -- Select declarations by their defining modules. This also checks private
 -- helpers and generated lemmas absent from the human-readable list above.
 open Lean in

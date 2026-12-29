@@ -1,3 +1,4 @@
+import Vault.Accrual.Json
 import Vault.Cancel.Json
 import Vault.OZ.EpochJson
 import Vault.OZ.Json
@@ -30,6 +31,8 @@ def snapshot (rate : Pool) (b : Book) : Json :=
 
 def handle (j : Json) : Except String Json := do
   match ← j.getObjValAs? String "mode" with
+  | "accrual" => toJson <$> Accrual.Cli.simulate j
+  | "accrual-trace" => Accrual.Cli.check j
   | "multi" => Multi.Cli.handle j
   | "multi-trace" => Multi.Abi.handle j
   | "cancel" => Cancel.Cli.handle j
@@ -71,7 +74,7 @@ def emit (input : String) : IO UInt32 := do
   match Json.parse input >>= handle with
   | .ok output =>
     IO.println output.compress
-    return 0
+    return if (output.getObjVal? "mismatch").isOk then 1 else 0
   | .error msg =>
     IO.println (Json.mkObj [("error", toJson msg)]).compress
     return 2
