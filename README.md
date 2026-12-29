@@ -1,13 +1,15 @@
 # Lean Vault Standards
 
-[中文说明](README.zh-CN.md)
+[中文说明](README.zh-CN.md) · [Lean portfolio](https://github.com/shencebebetterme/lean-portfolio)
 
-How much can a controller claim after a partial fill? This Lean 4.35.0
-reference model gives an executable answer and proves accounting properties
-over arbitrary accepted histories.
+Can a holder redeem shares through a different asset? How much can a
+controller claim after a partial fill? These Lean 4.35.0 reference models
+give executable answers and prove accounting properties over arbitrary histories.
 
 ```sh
 lake build
+lake exe vault examples/multi.json
+lake exe vault examples/multi.evm.json
 lake exe vault examples/quotes.json
 lake exe vault examples/batch.json
 lake exe vault examples/cancellation.json
@@ -18,6 +20,27 @@ Install Elan and Python 3.10+. No external Lean dependencies. With no file,
 `.lake/build/bin/vault` reads JSON lines. In `async`, invalid transitions produce
 `valid:false` with a zero-based index and the last accepted state (exit 0).
 Invalid model parameters or malformed required fields produce an error (exit 2).
+
+## ERC-7575 shared shares across assets
+
+In [a nine-call replay](examples/multi.json), Alice deposits seven A for
+Bob. His eight shares buy ten B at the quoted price. The B vault has zero
+liquidity, so redemption reverts. After funding B, Bob can spend those
+same shares. [Check the EVM transcript](examples/multi.evm.json) offline
+with the second example above, or inspect the [kernel proof](examples/proofs/multi.lean).
+
+[The profile and proof guide](docs/multi.md) separates ERC-7575 discovery
+and receiver/owner rules from the model's fixed prices. [Accounting.lean](Vault/Multi/Accounting.lean)
+proves per-asset conservation and the common supply identity without price
+assumptions. Fixed positive prices additionally explain all changes in
+aggregate wallet and share value by rounding, including the 12 units left
+in this example. A [price-change counterexample](tests/Examples.lean)
+shows why the assumption matters.
+
+Run `npm ci --ignore-scripts && npm run test:multi` with Node 24 and Git to
+recreate the local EVM run. The [test contracts](tests/multi/Multi.sol)
+cover a direct-owner, external-share subset. They omit delegated exits,
+limits, fees, yield and oracle verification.
 
 ## ERC-7887 cancellation and Centrifuge
 

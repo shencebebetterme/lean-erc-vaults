@@ -56,3 +56,38 @@ example : (Vault.Cancel.replay resolve).book.get redeemKey = ⟨3, 100, 0, false
 example : (Vault.Cancel.totals redeemKey (Vault.Cancel.replay resolve)).watermark = 100 := by
   decide +kernel
 end
+
+section
+open Vault.Multi
+
+private def fixedMarket (price : Nat) : Market :=
+  ⟨900, none, 5, [⟨101,11,900,true,none,6⟩, ⟨102,12,900,true,none,price⟩], [1,2]⟩
+private def funded : Seed := [((12,1),5)]
+private def give : Call := ⟨102,.deposit,5,1,2,2⟩
+private def take : Call := ⟨101,.redeem,4,2,2,2⟩
+
+-- Optional share-side discovery can be absent. An inconsistent lookup fails.
+example : (fixedMarket 4).Valid := by decide +kernel
+example : ¬ ({fixedMarket 4 with entries :=
+    [⟨101,11,900,true,some 101,6⟩, ⟨102,12,900,true,some 101,4⟩]} : Market).Linked := by
+  decide +kernel
+example : (fixedMarket 0).Linked ∧ ¬ (fixedMarket 0).Priced := by decide +kernel
+
+-- The holder can own enough shares and still be unable to redeem asset 11.
+example : let t := replay (fixedMarket 4) funded [give, take]
+    t.book.shares 2 = 4 ∧ t.newest.head?.map Frame.receipt = some (.reject .liquidity) := by
+  decide +kernel
+
+-- Charging floor for a withdrawal would surrender 12 units of value for 10.
+example : (3*4/5)*5 < 3*4 ∧ (quote 4 5 .withdraw 3).burned = 3 := by decide
+
+-- Both registries are valid. Changing the valuation after a deposit
+-- breaks the fixed-price identity and can raise apparent outside value.
+example : let old := fixedMarket 4
+    let new := fixedMarket 2
+    let b := (replay old funded [give]).book
+    old.Valid ∧ new.Valid ∧ Backed old b ∧ ¬ Backed new b ∧
+    outside new (opening funded) < outside new b := by
+  simp only [Backed]
+  decide +kernel
+end

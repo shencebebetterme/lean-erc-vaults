@@ -30,6 +30,8 @@ def snapshot (rate : Pool) (b : Book) : Json :=
 
 def handle (j : Json) : Except String Json := do
   match ← j.getObjValAs? String "mode" with
+  | "multi" => Multi.Cli.handle j
+  | "multi-trace" => Multi.Abi.handle j
   | "cancel" => Cancel.Cli.handle j
   | "oz-admin" => OZ.Cli.admin j
   | "oz-epoch" => OZ.Cli.epoch j

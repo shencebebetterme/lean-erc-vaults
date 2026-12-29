@@ -31,3 +31,4 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run test:oz
       - run: npm run test:centrifuge
+      - run: npm run test:multi

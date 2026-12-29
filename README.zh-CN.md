@@ -1,9 +1,11 @@
 # Lean 金库标准
 
-[English 与证明索引](README.md)
+[English 与证明索引](README.md) · [Lean 项目目录](https://github.com/shencebebetterme/lean-portfolio)
 
 ```sh
 lake build
+lake exe vault examples/multi.json
+lake exe vault examples/multi.evm.json
 lake exe vault examples/quotes.json
 lake exe vault examples/batch.json
 lake exe vault examples/cancellation.json
@@ -12,6 +14,24 @@ scripts/check.sh
 
 需要 Elan 和 Python 3.10+。不传文件时每行输入一条 JSON。`async` 模式的非法状态转换返回
 valid=false、从 0 开始的失败位置和上一个合法状态。参数或语法错误退出码为 2。
+
+## ERC-7575 多资产入口与共享份额
+
+[九步示例](examples/multi.json)里，甲存入 7 个 A，为乙获得 8 个份额。按报价可换
+10 个 B，但 B 入口储备为零，赎回失败。B 入口补足储备后，乙可以花掉原来
+从 A 入口得到的份额。上面的第二条示例命令离线核对[本地 EVM 调用字节与日志](examples/multi.evm.json)，也可直接阅读[内核证明](examples/proofs/multi.lean)。
+
+[规范与证明索引](docs/multi.zh-CN.md)区分 ERC-7575 接口、接收者和所有人规则与
+额外价格假设。[会计证明](Vault/Multi/Accounting.lean)无需价格假设即可证明逐资产
+守恒和共享份额总供应量恒等式。再假设正价格固定，用户钱包和份额总价值的
+变化便可完全归于舍入留存，本例为 12 个价值单位。[重估反例](tests/Examples.lean)
+说明了这一假设的作用。
+
+用 Node 24 和 Git 执行 `npm ci --ignore-scripts && npm run test:multi` 可重跑
+本地 EVM。[测试合约](tests/multi/Multi.sol)采用外置份额和直接所有人退出，
+未覆盖委托退出、完整的限额接口、费用、收益和预言机验证。
+
+## ERC-4626 同步报价与 ERC-7540 异步账本
 
 同步报价采用一单位虚拟资产和一单位虚拟份额。a 表示资产，s 表示份额。
 四个操作分别使用同一个快照，假设调用成功，实际费率不超过预览费率。

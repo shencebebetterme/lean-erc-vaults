@@ -1,0 +1,26 @@
+{
+  "mode": "multi",
+  "share": 900,
+  "shareSupports": true,
+  "sharePrice": "5",
+  "users": [1, 2],
+  "entries": [
+    {"vault": 101, "asset": 11, "share": 900, "supports": true, "lookup": 101, "price": "6"},
+    {"vault": 102, "asset": 12, "share": 900, "supports": true, "lookup": 102, "price": "4"}
+  ],
+  "funds": [
+    {"user": 1, "asset": 11, "amount": "30"},
+    {"user": 2, "asset": 12, "amount": "30"}
+  ],
+  "events": [
+    {"op": "deposit",  "vault": 101, "amount": "7",  "caller": 1, "receiver": 2},
+    {"op": "redeem",   "vault": 102, "amount": "8",  "caller": 2, "receiver": 1, "owner": 2},
+    {"op": "mint",     "vault": 102, "amount": "7",  "caller": 2, "receiver": 1},
+    {"op": "withdraw", "vault": 102, "amount": "3",  "caller": 2, "receiver": 1, "owner": 2},
+    {"op": "redeem",   "vault": 102, "amount": "5",  "caller": 2, "receiver": 2, "owner": 2},
+    {"op": "redeem",   "vault": 101, "amount": "4",  "caller": 2, "receiver": 2, "owner": 1},
+    {"op": "withdraw", "vault": 101, "amount": "7",  "caller": 1, "receiver": 1, "owner": 1},
+    {"op": "deposit",  "vault": 102, "amount": "31", "caller": 2, "receiver": 2},
+    {"op": "redeem",   "vault": 101, "amount": "7",  "caller": 1, "receiver": 1, "owner": 1}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "mode": "multi",
+  "share": 900,
+  "shareSupports": null,
+  "sharePrice": "5",
+  "users": [1],
+  "entries": [
+    {"vault": 101, "asset": 11, "share": 900, "supports": true, "lookup": null, "price": "6"},
+    {"vault": 102, "asset": 12, "share": 901, "supports": true, "lookup": null, "price": "4"}
+  ],
+  "funds": [],
+  "events": []
+}

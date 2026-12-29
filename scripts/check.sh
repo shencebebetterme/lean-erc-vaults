@@ -11,3 +11,4 @@ for proof in examples/proofs/*.lean; do
 done
 python3 tests/test_cli.py
 python3 tests/test_cancel.py
+python3 tests/test_multi.py

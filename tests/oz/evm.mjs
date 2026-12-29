@@ -72,24 +72,31 @@ export async function sandbox({contracts, hardfork}) {
     });
     assert.ok(!execResult.exceptionError && createdAddress,
       `deploy ${name} failed: ${execResult.exceptionError?.error} ${hexlify(execResult.returnValue)}`);
-    async function call(method, args = [], sender = user, allowRevert = false) {
+    async function call(method, args = [], sender = user, allowRevert = false, record = false) {
       const data = getBytes(iface.encodeFunctionData(method, args));
       const { execResult: result } = await transaction({
         caller: address(sender), to: createdAddress, data,
         isStatic: iface.getFunction(method).constant, gasLimit: 10_000_000n
       });
+      // Optional raw transcript for independent ABI checks. Includes token logs.
+      const trace = record ? { raw: {
+        from: sender, to: createdAddress.toString(), data: hexlify(data),
+        returnData: hexlify(result.returnValue),
+        logs: (result.logs ?? []).map(([from, topics, bytes]) =>
+          ({address: hexlify(from), topics: topics.map(hexlify), data: hexlify(bytes)}))
+      }} : {};
       if (result.exceptionError) {
         const reason = hexlify(result.returnValue);
         assert.equal(result.exceptionError.error, "revert", `${method}: unexpected EVM failure`);
         assert.ok(allowRevert, `${method}(${args}) reverted: ${reason}`);
         assert.ok(reason.length >= 10, `${method}: missing revert selector`);
         assert.equal(result.logs?.length ?? 0, 0);
-        return { result: null, error: reason.slice(0, 10), revertData: reason, events: [] };
+        return { ...trace, result: null, error: reason.slice(0, 10), revertData: reason, events: [] };
       }
       const values = iface.decodeFunctionResult(method, result.returnValue);
       const events = (result.logs ?? []).filter(([from]) => hexlify(from) === createdAddress.toString())
         .map(([, topics, data]) => iface.parseLog({ topics: topics.map(hexlify), data: hexlify(data) }));
-      return { result: values.length ? values[0].toString() : "ok", events };
+      return { ...trace, result: values.length ? values[0].toString() : "ok", events };
     }
     const read = async (method, ...args) => (await call(method, args)).result;
     return { address: createdAddress.toString(), call, read };
