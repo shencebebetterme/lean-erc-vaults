@@ -1,4 +1,4 @@
-name = "lean-vault-standards"
+name = "lean-erc-vaults"
 version = "0.1.0"
 defaultTargets = ["Vault", "vault"]
 

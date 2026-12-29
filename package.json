@@ -1,5 +1,5 @@
 {
-  "name": "lean-vault-standards",
+  "name": "lean-erc-vaults",
   "private": true,
   "scripts": {
     "test": "scripts/check.sh && npm run test:oz && npm run test:centrifuge",
