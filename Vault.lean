@@ -1,3 +1,4 @@
+import Vault.Cancel.History
 import Vault.OZ.Replay
 import Vault.OZ.EpochLifecycle
 import Vault.OZ.Rate

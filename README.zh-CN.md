@@ -6,10 +6,11 @@
 lake build
 lake exe vault examples/quotes.json
 lake exe vault examples/batch.json
+lake exe vault examples/cancellation.json
 scripts/check.sh
 ```
 
-需要 Elan 和 Python 3.10+。不传文件时每行输入一条 JSON。非法状态转换返回
+需要 Elan 和 Python 3.10+。不传文件时每行输入一条 JSON。`async` 模式的非法状态转换返回
 valid=false、从 0 开始的失败位置和上一个合法状态。参数或语法错误退出码为 2。
 
 同步报价采用一单位虚拟资产和一单位虚拟份额。a 表示资产，s 表示份额。
@@ -17,7 +18,7 @@ valid=false、从 0 开始的失败位置和上一个合法状态。参数或语
 证明包括两种舍入的上下界、费用分解、四种预览不等式和固定汇率往返上界。
 另用 Python 有理数计算独立核对 768 个案例。
 
-异步轨迹仅处理一个方向和一个 ID。存款用资产计输入，赎回用份额计输入。
+基础 `async` 轨迹仅处理一个方向和一个 ID。存款用资产计输入，赎回用份额计输入。
 非零 ID 首次履约后封闭批次，fill 的 controller 填 null，按剩余待处理量的
 num/den 同时履约，任一行不能整除就拒绝整批。零 ID 按控制人聚合，履约时指定控制人。
 输出按累计已领取量乘以固定净汇率 rateNum/rateDen 向下取整，再取差额。
@@ -26,6 +27,30 @@ num/den 同时履约，任一行不能整除就拒绝整批。零 ID 按控制�
 证明覆盖每行输入守恒、领取限制、零 ID 聚合、按比例履约和累计定价。
 批次封闭与精确整除是本模型选择。跨账本 ID 模式、调用权限和真实资产转移由外部保证。
 未验证 Solidity 实现、整数溢出、收益变化或经济安全性。
+
+## ERC-7887 异步撤销与 Centrifuge 对照
+
+[示例](examples/cancellation.json)中，控制人申请存入 100 单位资产。已履约 30 后，
+操作员申请撤销剩余 70。撤销处理中又履约 10，随后分两次退回 20 和 40。
+按固定 1∶1 汇率共可领取 40 份额并收回 60 资产。最后一笔退款尚未领取时，
+新申请的 5 单位资产已进入待处理状态。
+
+[`cancel` 模式](docs/cancellation.md)扩展了 ERC-7540 的零 ID 请求，分别记录
+每名控制人的存款和赎回。控制人可授权或撤销操作员。提交撤销时不能指定部分金额，
+也不会自动转账。只有受信任的结算回调才能增加可退余额，领取需单独调用。
+每次拒绝在 `steps` 返回 `result: null` 和原因，账本不变，后续请求继续执行。
+
+[任意历史证明](Vault/Cancel/History.lean)从实际接受的事件重算累计输入和两类领取量。
+就任一控制人和方向而言，普通领取加退款不会超过累计申请量。只要最后一次撤销时
+的累计申请量仍大于累计履约量与累计撤销量之和，该方向就继续禁止新申请。
+[独立 Python 检验](tests/test_cancel.py)覆盖 4,195 条历史及 22 份无效输入。
+
+安装 npm 依赖后，运行 `npm run test:centrifuge` 可在本地 EVM 对照 Centrifuge
+v3.3.0 的 AsyncVault 与 AsyncRequestManager。130 次调用中包含 42 次回退。
+运行 `node scripts/compare.mjs examples/cancellation.json` 可查看逐步对照结果，
+也可直接检查[内核重放证明](examples/proofs/cancellation.lean)。外部登记、代币、
+托管与跨链通信由测试环境模拟。结算量超出待处理量时，Lean 拒绝该步，对照工具
+不会向合约提交这种回调。形式化结果不涵盖链上部署、真实偿付能力或结算时限。
 
 ## OpenZeppelin 对照
 
@@ -77,7 +102,7 @@ lake env lean -DwarningAsError=true "$proofdir/Epoch.lean"
 字段差异返回 1 并标出第一个不同的位置，输入或工具失败返回 2。
 省略 `--certificate` 可只看 JSON 报告。证明文件只新建，不覆盖已有文件。
 可以直接阅读 [Epoch 证明](examples/proofs/epoch.lean)，也可以运行 `scripts/check.sh`
-离线复核[全部四份证明](examples/proofs)。`npm run test:oz` 会在本地 EVM 重跑示例，
+离线复核[已保存的全部证明](examples/proofs)。`npm run test:oz` 会在本地 EVM 重跑示例，
 逐字节核对重新生成的证明与仓库中的文件。
 
 `agrees` 对六种报价或每步返回值和账本状态逐项重算。状态轨迹还会证明最终状态

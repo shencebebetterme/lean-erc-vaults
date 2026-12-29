@@ -1,5 +1,7 @@
 // Run in the repository root after lake build and npm ci --ignore-scripts.
 import {readFileSync,writeFileSync} from "node:fs";
+import {compare as compareCancel} from "../tests/centrifuge/compare.mjs";
+import {certificate as certifyCancel} from "../tests/centrifuge/certificate.mjs";
 import {compare} from "../tests/oz/compare.mjs";
 import {certificate,checkCertificate} from "../tests/oz/certificate.mjs";
 
@@ -10,11 +12,11 @@ try {
     throw Error("usage: node scripts/compare.mjs INPUT.json [--certificate OUTPUT.lean]");
   }
   const t = JSON.parse(readFileSync(input,"utf8"));
-  const report = await compare(t);
+  const report = await (t.mode === "cancel" ? compareCancel : compare)(t);
   if (!report.match) {
     process.exitCode = 1;
   } else if (proof) {
-    const text = certificate(t,report.observed);
+    const text = (t.mode === "cancel" ? certifyCancel : certificate)(t,report.observed);
     checkCertificate(text);
     writeFileSync(proof,text,{flag:"wx",mode:0o600});
     report.certificate = proof;

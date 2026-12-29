@@ -137,6 +137,29 @@ import Lean
 #print axioms Vault.OZ.Replay.admin_report
 #print axioms Vault.OZ.Replay.epoch_report
 
+#print axioms Vault.Cancel.get_put
+#print axioms Vault.Cancel.get_other
+#print axioms Vault.Cancel.set_effect
+#print axioms Vault.Cancel.set_other
+#print axioms Vault.Cancel.rejected
+#print axioms Vault.Cancel.authorized
+#print axioms Vault.Cancel.isolation
+#print axioms Vault.Cancel.move_reject
+#print axioms Vault.Cancel.act_row
+#print axioms Vault.Cancel.pending_blocks
+#print axioms Vault.Cancel.begin_cancel
+#print axioms Vault.Cancel.settle_result
+#print axioms Vault.Cancel.claim_cancel
+#print axioms Vault.Cancel.drained
+#print axioms Vault.Cancel.move_safe
+#print axioms Vault.Cancel.step_safe
+#print axioms Vault.Cancel.continue_safe
+#print axioms Vault.Cancel.trace_safe
+#print axioms Vault.Cancel.accounted
+#print axioms Vault.Cancel.disjoint_bounds
+#print axioms Vault.Cancel.cancellation_window
+#print axioms Vault.Cancel.refund_requires_cancel
+
 -- Select declarations by their defining modules. This also checks private
 -- helpers and generated lemmas absent from the human-readable list above.
 open Lean in

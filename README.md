@@ -10,13 +10,36 @@ over arbitrary accepted histories.
 lake build
 lake exe vault examples/quotes.json
 lake exe vault examples/batch.json
+lake exe vault examples/cancellation.json
 scripts/check.sh
 ```
 
 Install Elan and Python 3.10+. No external Lean dependencies. With no file,
-`.lake/build/bin/vault` reads JSON lines. Invalid transitions produce
+`.lake/build/bin/vault` reads JSON lines. In `async`, invalid transitions produce
 `valid:false` with a zero-based index and the last accepted state (exit 0).
 Invalid model parameters or malformed required fields produce an error (exit 2).
+
+## ERC-7887 cancellation and Centrifuge
+
+What happens if a vault continues filling a request while the controller
+is trying to cancel it? In [cancellation.json](examples/cancellation.json)
+the controller requests 100 assets, sees 30 filled and requests cancellation.
+Another 10 fill. Two separate pulls recover 20 and 40 assets. The controller
+can claim 40 shares at par. A new deposit of 5 is already pending by the
+time the final refund is collected.
+
+[The cancellation profile](docs/cancellation.md) extends ERC-7540 at ID
+zero. It handles both directions, multiple controllers, revocable operators,
+partial settlement and repeated claims. Rejected calls roll back and replay
+continues. [History proofs](Vault/Cancel/History.lean) show exactly when
+the lock is active and bound ordinary claims plus refunds by accepted input
+for every controller and direction, across arbitrary histories.
+
+After `npm ci --ignore-scripts`, run `npm run test:centrifuge` for the
+local EVM comparison against Centrifuge v3.3.0. The tests use the upstream
+vault and request manager with simulated external services and a fixed
+price at par. Run `node scripts/compare.mjs examples/cancellation.json`
+or inspect the [kernel-checked replay](examples/proofs/cancellation.lean).
 
 ## OpenZeppelin differential tests
 
@@ -31,7 +54,7 @@ Run `node scripts/compare.mjs examples/oz-execute.json` for the observed
 EVM balances and revert selectors. Add `--certificate Report.lean` to create
 a replayable proof in a new file. The same command supports all four OZ modes.
 Inspect the [saved Epoch proof](examples/proofs/epoch.lean) or run
-`scripts/check.sh` to recheck [all four proofs](examples/proofs) without Node.
+`scripts/check.sh` to recheck [all saved proofs](examples/proofs) without Node.
 
 Use `lake exe vault examples/oz-admin.json` for a two-controller ERC-7540
 Admin trace with blended rates, operator checks and a rejected fulfillment.

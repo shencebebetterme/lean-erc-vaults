@@ -1,0 +1,26 @@
+{
+  "mode": "cancel",
+  "id": "0",
+  "events": [
+    {"op":"request","side":"deposit","controller":1,"caller":1,"amount":"100"},
+    {"op":"settle","side":"deposit","controller":1,"filled":"30","cancelled":"0"},
+    {"op":"setOperator","controller":1,"operator":3,"enabled":true},
+    {"op":"cancel","side":"deposit","controller":1,"caller":3},
+    {"op":"request","side":"deposit","controller":1,"caller":1,"amount":"5"},
+    {"op":"request","side":"redeem","controller":1,"caller":1,"amount":"9"},
+    {"op":"request","side":"deposit","controller":2,"caller":2,"amount":"12"},
+    {"op":"settle","side":"deposit","controller":1,"filled":"10","cancelled":"20"},
+    {"op":"claim","side":"deposit","controller":1,"caller":3,"receiver":2,"amount":"40"},
+    {"op":"setOperator","controller":1,"operator":3,"enabled":false},
+    {"op":"claimCancel","side":"deposit","controller":1,"caller":3,"receiver":2},
+    {"op":"claimCancel","side":"deposit","controller":1,"caller":1,"receiver":2},
+    {"op":"settle","side":"deposit","controller":1,"filled":"0","cancelled":"40"},
+    {"op":"request","side":"deposit","controller":1,"caller":1,"amount":"5"},
+    {"op":"claimCancel","side":"deposit","controller":1,"caller":1,"receiver":1},
+    {"op":"claimCancel","side":"deposit","controller":1,"caller":1,"receiver":1},
+    {"op":"cancel","side":"redeem","controller":1,"caller":1},
+    {"op":"settle","side":"redeem","controller":1,"filled":"5","cancelled":"4"},
+    {"op":"claimCancel","side":"redeem","controller":1,"caller":1,"receiver":1},
+    {"op":"claim","side":"redeem","controller":1,"caller":1,"receiver":2,"amount":"5"}
+  ]
+}

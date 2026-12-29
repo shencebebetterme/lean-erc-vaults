@@ -38,3 +38,21 @@ example : (drain .alice .output [first,later] 4).claim = ⟨3,4⟩ := by decide
 example : (drain .alice .output [first,later] 4).released = 1 := by decide
 example : memberships .alice [first,{},later] = [1,3] := by decide
 end
+
+section
+-- A successful ordinary fill can fully resolve an outstanding cancellation.
+-- No cancelled shares become claimable in that case.
+private def redeemKey : Vault.Cancel.Key := ⟨8, .redeem⟩
+private def resolve : List Vault.Cancel.Event := [
+  .act redeemKey (.request 8 100),
+  .act redeemKey (.cancel 8),
+  .act redeemKey (.settle 25 0),
+  .act redeemKey (.request 8 5),
+  .act redeemKey (.settle 75 0),
+  .act redeemKey (.request 8 3),
+  .act redeemKey (.claimCancel 8 9)]
+example : (Vault.Cancel.replay resolve).book.get redeemKey = ⟨3, 100, 0, false⟩ := by
+  decide +kernel
+example : (Vault.Cancel.totals redeemKey (Vault.Cancel.replay resolve)).watermark = 100 := by
+  decide +kernel
+end

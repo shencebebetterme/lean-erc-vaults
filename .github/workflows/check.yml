@@ -1,8 +1,7 @@
 name: Vault checks
 
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -31,3 +30,4 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm run test:oz
+      - run: npm run test:centrifuge

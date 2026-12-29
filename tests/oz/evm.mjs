@@ -84,7 +84,7 @@ export async function sandbox({contracts, hardfork}) {
         assert.ok(allowRevert, `${method}(${args}) reverted: ${reason}`);
         assert.ok(reason.length >= 10, `${method}: missing revert selector`);
         assert.equal(result.logs?.length ?? 0, 0);
-        return { result: null, error: reason.slice(0, 10), events: [] };
+        return { result: null, error: reason.slice(0, 10), revertData: reason, events: [] };
       }
       const values = iface.decodeFunctionResult(method, result.returnValue);
       const events = (result.logs ?? []).filter(([from]) => hexlify(from) === createdAddress.toString())

@@ -2,7 +2,8 @@
   "name": "lean-vault-standards",
   "private": true,
   "scripts": {
-    "test": "scripts/check.sh && npm run test:oz",
+    "test": "scripts/check.sh && npm run test:oz && npm run test:centrifuge",
+    "test:centrifuge": "node tests/centrifuge/run.mjs",
     "test:oz": "node tests/oz/run.mjs",
     "compare": "node scripts/compare.mjs",
     "extract": "node tests/oz/regenerate.mjs"
@@ -15,6 +16,7 @@
     "@ethereumjs/evm": "10.2.0",
     "@ethereumjs/util": "10.2.0",
     "ethers": "6.18.0",
-    "solc": "0.8.35"
+    "solc": "0.8.35",
+    "solc-cf": "npm:solc@0.8.28"
   }
 }

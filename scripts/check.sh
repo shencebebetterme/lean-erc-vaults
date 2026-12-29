@@ -10,3 +10,4 @@ for proof in examples/proofs/*.lean; do
   lake env lean -DwarningAsError=true "$proof"
 done
 python3 tests/test_cli.py
+python3 tests/test_cancel.py
