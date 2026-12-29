@@ -32,7 +32,7 @@ def snapshot (rate : Pool) (b : Book) : Json :=
 def handle (j : Json) : Except String Json := do
   match ← j.getObjValAs? String "mode" with
   | "accrual" => toJson <$> Accrual.Cli.simulate j
-  | "accrual-trace" => Accrual.Cli.check j
+  | "accrual-trace" | "accrual-evm" => Accrual.Cli.check j
   | "multi" => Multi.Cli.handle j
   | "multi-trace" => Multi.Abi.handle j
   | "cancel" => Cancel.Cli.handle j
@@ -70,8 +70,31 @@ def handle (j : Json) : Except String Json := do
   | _ => throw "unknown vault mode"
 
 
+-- In valid JSON each colon outside a string introduces one object member.
+-- Lean's parser otherwise silently overwrites duplicate (even escaped) keys.
+private def memberCount (s : String) : Nat := Id.run do
+  let mut count := 0
+  let mut quoted := false
+  let mut escaped := false
+  for c in s do
+    if escaped then escaped := false
+    else if c == '\\' then escaped := true
+    else if c == '"' then quoted := !quoted
+    else if !quoted && c == ':' then count := count + 1
+  return count
+
+private partial def parsedMembers : Json → Nat
+  | .obj kvs => kvs.foldl (fun n _ v => n + 1 + parsedMembers v) 0
+  | .arr xs => xs.foldl (fun n v => n + parsedMembers v) 0
+  | _ => 0
+
+private def parseRequest (input : String) : Except String Json := do
+  let j ← Json.parse input
+  unless memberCount input == parsedMembers j do throw "duplicate JSON key"
+  return j
+
 def emit (input : String) : IO UInt32 := do
-  match Json.parse input >>= handle with
+  match parseRequest input >>= handle with
   | .ok output =>
     IO.println output.compress
     return if (output.getObjVal? "mismatch").isOk then 1 else 0
@@ -81,7 +104,11 @@ def emit (input : String) : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   match args with
-  | [file] => emit (← IO.FS.readFile file)
+  | [file] =>
+    try emit (← IO.FS.readFile file)
+    catch err =>
+      IO.println (Json.mkObj [("error", toJson err.toString)]).compress
+      return 2
   | [] =>
     let stdin ← IO.getStdin
     let mut status := 0

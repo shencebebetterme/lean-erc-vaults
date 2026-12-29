@@ -33,7 +33,7 @@ of that 760 recovery would take 152 too much.
 .lake/build/bin/vault examples/accrual.json
 .lake/build/bin/vault examples/accrual.evm.json
 .lake/build/bin/vault examples/accrual-invalid.json  # mismatch at index 3, exit 1
-lake env lean examples/proofs/accrual.lean
+python3 scripts/verify_accrual.py examples/accrual.json examples/accrual.evm.json examples/proofs/accrual.lean
 ```
 
 The [input](examples/accrual.json) uses canonical unsigned decimal strings.
@@ -51,31 +51,62 @@ loss or cumulative income reverts the whole checkpoint. Replay continues.
 [Ledger.lean](Vault/Accrual/Ledger.lean) proves for arbitrary histories that
 assets + losses + both fees = initial assets + income at every step
 (`every_frame`, performance rate ≤ 10,000), and accepted times cannot be
-reused (`no_repeat`). The sum of assessed gains equals the increase in the
-mark (`unique_basis`). Total performance fees cannot exceed a single floored
-charge on that increase (`aggregate_cap`).
+reused even with a different reported loss (`no_repeat_time`). The sum of
+assessed gains equals the increase in the mark (`unique_basis`).
+Total performance fees cannot exceed a single floored
+charge on that increase (`aggregate_cap`). The per-frame theorem `every_reading`
+also covers rejected calls, fixed supply and the treasury balance.
 
-To reproduce the [normalized trace](examples/accrual.evm.json) and generate
-a new [kernel certificate](examples/proofs/accrual.lean), use Node 24 and Git.
+The [record](examples/accrual.evm.json) in `accrual-evm` mode contains the
+deposit, each checkpoint's calldata, return or revert bytes, ordered logs and
+ten observed fields per checkpoint. A retry with a different loss can leave
+every balance unchanged. Its calldata still has to match. [Abi.lean](Vault/Accrual/Abi.lean)
+reconstructs these transactions for the fixed local deployment and proves
+that summing the underlying token's fee transfers yields the final treasury
+balance (`treasury_balance`). The older `accrual-trace` mode checks only
+the normalized fields and cannot be used for these certificates.
+
+After `lake build`, [the verifier](scripts/verify_accrual.py) uses only Python's
+standard library and Lean. It rejects duplicate keys, compares the request
+with the embedded input and replays the whole record. It then rebuilds the
+[certificate](examples/proofs/accrual.lean) from the actual readings and
+decoded ABI words, compares every byte and runs Lean only on its own fresh
+copy. SHA-256 digests of both original files are checked by the verifier
+outside Lean. Even an extra newline requires a new certificate.
+
+```sh
+out="$(mktemp -d)"
+python3 scripts/verify_accrual.py --write examples/accrual.json examples/accrual.evm.json "$out/Report.lean"
+python3 scripts/verify_accrual.py examples/accrual.json examples/accrual.evm.json "$out/Report.lean"
+```
+
+To reproduce the EVM observations, add Node 24 and Git. Output paths for
+proofs must be new.
 
 ```sh
 npm ci --ignore-scripts
 npm run test:accrual
-node scripts/compare.mjs examples/accrual.json --certificate Report.lean > trace.json
-.lake/build/bin/vault trace.json
-lake env lean Report.lean
+out="$(mktemp -d)"
+node scripts/compare.mjs examples/accrual.json --certificate "$out/Report.lean" > "$out/trace.json"
+python3 scripts/verify_accrual.py examples/accrual.json "$out/trace.json" "$out/Report.lean"
 ```
 
 The checker exits 0 for agreement including modeled reverts, 1 for the first
-different frame or length, and 2 for invalid input/configuration. The
-[differential test](tests/accrual/run.mjs) exercises 114 checkpoints including
-18 reverts. The [Solidity fixture](tests/oz/Accrual.sol) uses OpenZeppelin
+different frame, call, length or certificate, and 2 for invalid input or
+tool failure. [Offline regressions](tests/test_accrual_evidence.py) mutate
+221 records and test proof substitution. The [differential test](tests/accrual/run.mjs)
+exercises 125 checkpoints including 21 reverts, isolated income overflow,
+zero-rounded bonuses and the uint64 clock limit.
+The [Solidity fixture](tests/oz/Accrual.sol) uses OpenZeppelin
 v5.7.0 ERC-4626 deposit and balance reads, mock token mint/burn and actual
 fee transfers on a local EVM. The fee policy is specific to this fixture.
 ERC-4626 supplies the vault interface. Assume fixed shares after deposit,
-a trusted clock and loss feed, and no outside transfers. The proof covers
-normalized observations. It trusts extraction and excludes bytecode
-correctness, access control, variable supply and live-chain data.
+a trusted clock and loss feed, and no outside transfers. The kernel checks
+the declared profile, literal observations, decoded transactions and the
+fee reconciliation. JSON/ABI extraction, fixture identity and getter reads
+remain trusted. A consistent trace does not establish where it came from.
+Bytecode correctness, access control, variable supply and live-chain data
+are outside the claim.
 
 ## ERC-7575 shared shares across assets
 

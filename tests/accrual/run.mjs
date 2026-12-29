@@ -1,28 +1,32 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { checkCertificate } from "../oz/certificate.mjs";
-import { certificate, compare } from "./compare.mjs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { compare } from "./compare.mjs";
 
-const read = path => JSON.parse(readFileSync(path, "utf8"));
-const sample = read("examples/accrual.json");
+const inputFile = "examples/accrual.json";
+const sample = JSON.parse(readFileSync(inputFile, "utf8"));
 let checked = 0, reverts = 0;
 async function replay(input) {
-  const { mode, observed, match, mismatch } = await compare(input);
+  const { trace, match, mismatch } = await compare(input);
   assert.ok(match, JSON.stringify(mismatch));
-  checked += observed.length;
-  reverts += observed.filter(r => !r.accepted).length;
-  return { mode, input, observed };
+  checked += trace.observed.length;
+  reverts += trace.observed.filter(r => !r.accepted).length;
+  return trace;
 }
 const trace = await replay(sample);
-assert.deepEqual(trace, read("examples/accrual.evm.json"));
-const proof = certificate(sample, trace.observed);
-assert.equal(proof, readFileSync("examples/proofs/accrual.lean", "utf8"));
-assert.match(checkCertificate(proof), /ConcreteVault.Accrual.accounted/);
-const bad = read("examples/accrual-invalid.json").observed;
-assert.throws(() => checkCertificate(certificate(sample, bad)),
-  e => e.status === 1 && /decide|is false|reduced/.test(e.stdout));
-bad[0].time = "0\nend ConcreteVault.Accrual";
-assert.throws(() => certificate(sample, bad), assert.AssertionError);
+const bytes = JSON.stringify(trace, null, 2) + "\n";
+assert.equal(bytes, readFileSync("examples/accrual.evm.json", "utf8"));
+const dir = mkdtempSync(join(tmpdir(), "vault-replay-"));
+try {
+  const copy = join(dir, "trace.json"), proof = join(dir, "Case.lean");
+  writeFileSync(copy, bytes);
+  execFileSync("python3", ["scripts/verify_accrual.py", "--write", inputFile, copy, proof]);
+  assert.deepEqual(readFileSync(proof), readFileSync("examples/proofs/accrual.lean"));
+} finally {
+  rmSync(dir, {recursive:true, force:true});
+}
 
 const tick = (time, loss=0) => ({time:String(time), loss:String(loss)});
 const year = 31536000;
@@ -38,8 +42,29 @@ assert.equal(full.observed[1].performance, "1000");
 const wide = await replay({...sample, assets:String(2n**100n), interestBps:"10000",
   ticks:[tick(year), tick(2n**64n - 1n)]});
 assert.equal(wide.observed[1].accepted, false);
+
+// Repeated single-unit gains move the mark even as each bonus rounds to zero.
+const rounded = await replay({...sample, assets:"10", managementBps:"0", performanceBps:"5000",
+  ticks:[tick(year), tick(2*year), tick(3*year)]});
+assert.deepEqual(rounded.observed.map(x => [x.mark, x.performance]),
+  [["11","0"], ["12","0"], ["13","0"]]);
+assert.ok(rounded.calls.every(x => x.logs.length === 4 && BigInt(x.logs[3].data) === 0n));
+
+// A loss restores principal each year. Only cumulative income overflows at year four.
+const principal = String(2n**126n);
+const overflow = await replay({...sample, assets:principal, interestBps:"10000", managementBps:"0",
+  ticks:[1,2,3,4].map(i => tick(i*year, principal)).concat(tick(3*year+1))});
+assert.deepEqual(overflow.observed.map(x => x.accepted), [true, true, true, false, true]);
+assert.equal(overflow.observed[3].income, String(3n*BigInt(principal)));
+assert.equal(overflow.observed[3].time, String(3*year));
+
+const last = 2n**64n - 1n;
+const clock = await replay({...sample, time:String(last-BigInt(year)),
+  ticks:[tick(last), tick(last, 2000), tick(0)]});
+assert.deepEqual(clock.observed.map(x => x.accepted), [true, false, false]);
+
 const ticks = Array.from({length:96}, (_, i) =>
   tick((i+1)*1234567 - (i%9 === 0 ? 1234567 : 0), i%7 === 0 ? 90000 : i%19));
 await replay({...sample, assets:"1234567", managementBps:"371",
   interestBps:"3141", performanceBps:"2999", ticks});
-console.log(`Matched ${checked} ERC-4626 checkpoints, ${reverts} reverted, and checked the accrual proof`);
+console.log(`Matched ${checked} ERC-4626 checkpoints, ${reverts} reverted, raw calls, logs and the accrual proof`);

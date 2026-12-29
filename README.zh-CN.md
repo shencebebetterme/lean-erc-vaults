@@ -25,7 +25,7 @@ valid=false、从 0 开始的失败位置和上一个合法状态。参数或语
 .lake/build/bin/vault examples/accrual.json
 .lake/build/bin/vault examples/accrual.evm.json
 .lake/build/bin/vault examples/accrual-invalid.json  # 索引 3 不匹配，退出码 1
-lake env lean examples/proofs/accrual.lean
+python3 scripts/verify_accrual.py examples/accrual.json examples/accrual.evm.json examples/proofs/accrual.lean
 ```
 
 [输入](examples/accrual.json)使用无前导零的无符号十进制字符串。时间为 uint64 秒，
@@ -38,25 +38,47 @@ lake env lean examples/proofs/accrual.lean
 
 [会计证明](Vault/Accrual/Ledger.lean)覆盖任意历史。业绩费率不超过 10,000 基点时，
 每步都有资产加累计亏损和两项累计费用等于本金加累计收益（`every_frame`）。
-已接受的时间不能重复结算（`no_repeat`），累计业绩计费基数恰等于高水位增量
+即使改变亏损额，也不能重复结算已接受的时间（`no_repeat_time`）。累计业绩计费基数恰等于高水位增量
 （`unique_basis`），累计业绩费不超过对该增量一次计费向下取整的结果（`aggregate_cap`）。
+`every_reading` 把费用上限和守恒落实到每一帧，同时核对固定份额与费用收款方的余额。
 
-使用 Node 24 和 Git 重建[标准化记录](examples/accrual.evm.json)及[内核证书](examples/proofs/accrual.lean)。
+[`accrual-evm` 记录](examples/accrual.evm.json)包含初始存款、每次结算的调用数据、
+返回或回滚字节、有序日志和十个观测字段。更改重复结算的亏损额时，余额可以完全相同，
+但调用数据会不同。[Abi.lean](Vault/Accrual/Abi.lean)按固定的本地部署重建交易，
+并证明指定代币向收款方的费用转账之和等于最终读取的收款余额（`treasury_balance`）。
+保留的 `accrual-trace` 模式只比较归一化观测，无法用于此类证书。
+
+`lake build` 后，[离线核验器](scripts/verify_accrual.py)只依赖 Python 标准库和 Lean。
+它拒绝重复键，将原始请求与记录内嵌请求比较，重放完整记录，再用实际读数和解码后的
+ABI 字段重建[证书](examples/proofs/accrual.lean)，逐字节比对，最后只对自己生成的副本运行 Lean。
+原始请求和记录文件的 SHA-256 摘要由核验器在 Lean 之外检查。即使只追加了一个换行，
+也需要生成新证书。
+
+```sh
+out="$(mktemp -d)"
+python3 scripts/verify_accrual.py --write examples/accrual.json examples/accrual.evm.json "$out/Report.lean"
+python3 scripts/verify_accrual.py examples/accrual.json examples/accrual.evm.json "$out/Report.lean"
+```
+
+使用 Node 24 和 Git 重新执行 EVM 并导出证书。证书路径须为新文件。
 
 ```sh
 npm ci --ignore-scripts
 npm run test:accrual
-node scripts/compare.mjs examples/accrual.json --certificate Report.lean > trace.json
-.lake/build/bin/vault trace.json
-lake env lean Report.lean
+out="$(mktemp -d)"
+node scripts/compare.mjs examples/accrual.json --certificate "$out/Report.lean" > "$out/trace.json"
+python3 scripts/verify_accrual.py examples/accrual.json "$out/trace.json" "$out/Report.lean"
 ```
 
-记录一致时退出 0，包括符合预期的回滚。首个状态差异或长度不符退出 1，输入或配置错误退出 2。
-[差分测试](tests/accrual/run.mjs)核对 114 次结算，其中 18 次回滚。[测试合约](tests/oz/Accrual.sol)
+记录一致时退出 0，包括符合预期的回滚。状态、调用、长度或证书不符退出 1，输入或工具错误退出 2。
+[离线回归](tests/test_accrual_evidence.py)覆盖 221 个篡改案例和证书替换。
+[差分测试](tests/accrual/run.mjs)核对 125 次结算，其中 21 次回滚，包含累计收入单独溢出、
+业绩费舍入为零和 uint64 时间上限。[测试合约](tests/oz/Accrual.sol)
 在本地 EVM 使用 OpenZeppelin v5.7.0 ERC-4626 的存款和余额查询，模拟代币增发与销毁，
 并实际转账支付费用。ERC-4626 提供接口，计费政策由测试合约自定。假设存入后份额固定、
-时间和亏损输入可信且无外部转账。证书核对标准化记录，信任提取过程，未验证字节码、
-访问控制、份额变化及链上数据真实性。
+时间和亏损输入可信且无外部转账。内核核对参数范围、逐帧读数、解码后的交易和收款对账。
+JSON 与 ABI 提取、测试部署身份和 getter 读取仍需信任。记录内部自洽不代表其来源真实。
+未验证字节码、访问控制、份额变化及链上数据。
 
 ## ERC-7575 多资产入口与共享份额
 

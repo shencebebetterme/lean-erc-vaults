@@ -1,4 +1,4 @@
-import Vault.Accrual.Ledger
+import Vault.Accrual.Abi
 import Vault.Multi.Abi
 import Vault.Cancel.History
 import Vault.OZ.Replay

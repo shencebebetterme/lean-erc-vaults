@@ -189,8 +189,14 @@ import Lean
 #print axioms Vault.Accrual.monotone
 #print axioms Vault.Accrual.every_frame
 #print axioms Vault.Accrual.no_repeat
+#print axioms Vault.Accrual.no_repeat_time
 #print axioms Vault.Accrual.unique_basis
 #print axioms Vault.Accrual.aggregate_cap
+#print axioms Vault.Accrual.frame_prefix
+#print axioms Vault.Accrual.every_reading
+#print axioms Vault.Accrual.Abi.checkpoint_receipts
+#print axioms Vault.Accrual.Abi.all_receipts
+#print axioms Vault.Accrual.Abi.treasury_balance
 
 -- Select declarations by their defining modules. This also checks private
 -- helpers and generated lemmas absent from the human-readable list above.

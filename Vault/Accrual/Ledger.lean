@@ -138,16 +138,22 @@ theorem clock (r : Rates) (b : Book) (ts : List Tick) :
   | nil => exact Nat.le_refl _
   | cons t ts ih => exact Nat.le_trans (monotone r b t).1 (ih _)
 
-/-- Even with arbitrary intervening calls an accepted tick cannot charge again. -/
-theorem no_repeat (r : Rates) (b : Book) (t : Tick) (ts : List Tick)
-    (h : (step r b t).1 = true) :
+/-- Changing the loss or inserting other calls cannot reopen an accepted interval. -/
+theorem no_repeat_time (r : Rates) (b : Book) (t retry : Tick) (ts : List Tick)
+    (h : (step r b t).1 = true) (ht : retry.time ≤ t.time) :
     let last := finish r (step r b t).2 ts
-    step r last t = (false, last) := by
+    step r last retry = (false, last) := by
   apply stale
   have he : (step r b t).2.time = t.time := by
     unfold step at h ⊢
     split <;> simp_all [settle]
-  exact he ▸ clock r (step r b t).2 ts
+  exact Nat.le_trans ht (he ▸ clock r (step r b t).2 ts)
+
+theorem no_repeat (r : Rates) (b : Book) (t : Tick) (ts : List Tick)
+    (h : (step r b t).1 = true) :
+    let last := finish r (step r b t).2 ts
+    step r last t = (false, last) :=
+  no_repeat_time r b t t ts h (Nat.le_refl _)
 
 /-- Sum the bases actually subject to performance fees, excluding reverted calls. -/
 def assessed (r : Rates) (b : Book) : List Tick → Nat
@@ -190,5 +196,46 @@ theorem aggregate_cap (r : Rates) (b : Book) (ts : List Tick) :
   rw [← unique_basis, Nat.add_sub_cancel_left, Nat.le_div_iff_mul_le (by decide : 0 < 10000)]
   rw [Nat.sub_mul, Nat.sub_le_iff_le_add, Nat.add_comm]
   exact h
+
+/-- Every emitted ledger is the result of replaying a prefix, including reverts. -/
+theorem frame_prefix (r : Rates) (b : Book) (ts : List Tick) (f : Frame)
+    (hf : f ∈ replay r b ts) :
+    ∃ xs ys, ts = xs ++ ys ∧ f.2 = finish r b xs := by
+  induction ts generalizing b with
+  | nil => simp [replay] at hf
+  | cons t ts ih =>
+    rw [replay, List.mem_cons] at hf
+    rcases hf with rfl | h
+    · exact ⟨[t], ts, rfl, rfl⟩
+    obtain ⟨xs, ys, hts, hfinish⟩ := ih _ h
+    exact ⟨t :: xs, ys, by rw [hts, List.cons_append], hfinish⟩
+
+/-- A getter snapshot from the fixed-supply fixture. -/
+abbrev Reading := Frame × Nat × Nat
+
+def readings (r : Rates) (time capital : Nat) (ts : List Tick) : List Reading :=
+  (replay r (start time capital) ts).map fun f =>
+    (f, capital, f.2.management + f.2.performance)
+
+def Accounted (r : Rates) (capital : Nat) (row : Reading) : Prop :=
+  let b := row.1.2
+  Balanced capital b ∧ row.2.1 = capital ∧ row.2.2 = b.management + b.performance ∧
+  b.assets + b.losses + row.2.2 = capital + b.income ∧
+  b.performance ≤ (b.mark - capital) * r.performance / 10000
+
+/-- The fee bound and conservation apply to every snapshot, not just the last one. -/
+theorem every_reading {r : Rates} (hr : r.performance ≤ 10000)
+    (time capital : Nat) (ts : List Tick) :
+    ∀ row ∈ readings r time capital ts, Accounted r capital row := by
+  intro row h
+  obtain ⟨f, hf, rfl⟩ := List.mem_map.mp h
+  have hb := every_frame hr (a := capital) (b := start time capital)
+    (by simp [Balanced, start]) ts f hf
+  refine ⟨hb, rfl, rfl, ?_, ?_⟩
+  · simpa only [Nat.add_assoc] using hb.1
+  · obtain ⟨xs, _, _, hf'⟩ := frame_prefix r (start time capital) ts f hf
+    change f.2.performance ≤ (f.2.mark - capital) * r.performance / 10000
+    rw [hf']
+    exact aggregate_cap r (start time capital) xs
 
 end Vault.Accrual

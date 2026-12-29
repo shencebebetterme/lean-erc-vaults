@@ -9,10 +9,10 @@ import {ERC4626} from "contracts/token/ERC20/extensions/ERC4626.sol";
 // then calls checkpoint exclusively. The supplied clock and loss are trusted.
 contract AccrualVault is ERC4626 {
     ERC20Mock immutable token;
-    address immutable recipient;
-    uint256 immutable interestBps;
-    uint256 immutable managementBps;
-    uint256 immutable performanceBps;
+    address public immutable recipient;
+    uint256 public immutable interestBps;
+    uint256 public immutable managementBps;
+    uint256 public immutable performanceBps;
     uint64 public last;
     uint256 public mark;
     uint256 public income;
