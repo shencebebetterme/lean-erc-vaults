@@ -1,34 +1,32 @@
 # Lean ERC Vaults · ERC 金库
 
-[English 与证明索引](README.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory/blob/main/README.zh-CN.md)
+对照合约调用和代币转账记录，核对金库份额、费用、赎回与取消退款。
 
-用 Lean 4 建模金库存款、赎回、异步领取和撤销，并用合约调用与回执核对份额账目。利息、费用和高水位采用单独声明的模型策略，超出 ERC 接口本身的要求。
+[English](README.md) · [金库命令行](#运行金库检查) · [复验命令与证明](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-erc-vaults) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory/blob/main/README.zh-CN.md)
 
-[复验命令与证明](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-erc-vaults)
+> **金库返回的退款额是 20，收款人却收到 40。两种代币的总量仍然守恒。**
 
-## 运行金库检查
-
-```sh
-lake build
-lake exe vault examples/multi.json
-lake exe vault examples/multi.evm.json
-lake exe vault examples/quotes.json
-lake exe vault examples/batch.json
-lake exe vault examples/cancellation.json
-scripts/check.sh
-```
-
-需要 Elan 和 Python 3.10+。不传文件时每行输入一条 JSON。`async` 模式的非法状态转换返回
-valid=false、从 0 开始的失败位置和上一个合法状态。参数或语法错误退出码为 2。
+部分成交后又撤销存款，对账时要逐笔核对实际转出与金库批准的退款额。在这个本地 EVM 实验中，[替代托管合约](tests/custody/Escrow.sol)把同一笔退款转了两次。
 
 ## 部分成交与撤销交错时，如何发现重复退款
 
-控制人先后存入 70 和 30 单位资产。金库先成交 30，控制人申请撤销后，用其中
-12 单位领取 24 份额。随后一笔结算又成交 10，并批准退款 20。下一次领取应
-转出 20。[本地 EVM 反例](examples/custody-double-refund.evm.json)中，托管合约
-把这 20 转了两次。金库仍返回 20，两种代币的总量也都守恒。此时刚好执行完
-前 8 次调用，收款人拥有 24 份额和 40 单位资产，折合 104 份额，仍低于已投入的
-200 份额等值上限。单独核对已批准的退款，就能当场发现超付。
+安装 [Lean 4.35.0](lean-toolchain)、Lake 和 Python 3.10+ 后，在仓库根目录离线复验两份记录。只需 Python 标准库，无需启动 EVM。
+
+```sh
+lake build
+python3 -S scripts/verify_custody.py examples/custody.evm.json \
+  --verify examples/proofs/custody.lean
+
+# 反例，预期退出码 1
+python3 -S scripts/verify_custody.py examples/custody-double-refund.evm.json \
+  --verify examples/proofs/custody-double-refund.lean
+```
+
+[原始记录](examples/custody.evm.json)通过，退出 0。`prefixes` 为 22，包括初始状态和 21 次调用后的状态。[反例](examples/custody-double-refund.evm.json)退出 1，报 `refund transfer mismatch`。查看 `steps[7].call.logs`（下标从零起算），预期 2 条日志，实有 3 条。多出的一条 ERC-20 `Transfer` 让 `receiverAssets` 从预期的 20 变成了 40。
+
+确认退款前，先检查托管合约。控制人先后投入 70 和 30 单位资产。金库成交 30 后，控制人申请撤销，用已成交的 12 单位领取 24 份额。下一笔结算又成交 10，只批准退款 20。即使多领了一次，24 份额加 40 单位资产也只折合 104 份额，仍低于最初投入的 100 单位资产所对应的 200 份额。
+
+[拒绝证书](examples/proofs/custody-double-refund.lean)中的 `overpaid` 证明前 8 次调用的累计退款超过获批撤销额。`violation` 据此反驳了「每个前缀都满足 `Balanced`」这一命题。下表比较三份完整记录的期末数值。
 
 | 记录 | 撤销锁定期间新增成交与批准退款 | 最终收到份额 | 最终收到退款资产 |
 | --- | --- | ---: | ---: |
@@ -40,8 +38,9 @@ valid=false、从 0 开始的失败位置和上一个合法状态。参数或语
 在上一笔 40 退款领取前又接受了 15 的新存款。[检查器](scripts/verify_custody.py)
 比对 ABI 调用、成功标志、返回或回滚字节、有序日志，以及初始和每次调用后的 12 项读数。
 
+### 签发与复验托管证书
+
 ```sh
-lake build
 out="$(mktemp -d)"
 python3 scripts/verify_custody.py examples/custody.evm.json --write "$out/Proof.lean"
 python3 scripts/verify_custody.py examples/custody.evm.json --verify "$out/Proof.lean"
@@ -72,6 +71,8 @@ test "$status" -eq 1
 宿主负责 JSON 和 ABI 解码、记录完整性、部署身份与读数来源。证明只覆盖记录，
 不保证字节码等价、真实链上行为、赎回或浮动价格下的性质。
 
+### 在本地 EVM 复采
+
 用 Node 24 和 Git 复采三份记录。本地 Cancun EVM 执行未修改的 Centrifuge v3.3.0
 AsyncVault、AsyncRequestManager 和 OpenZeppelin v5.7.0 ERC20Mock 代币。
 故障注入位于[本地替代托管合约](tests/custody/Escrow.sol)，注册表、网关与 spoke
@@ -85,6 +86,23 @@ npm run test:custody
 out="$(mktemp -d)"
 node tests/custody/capture.mjs "$out/custody.evm.json" "$out/custody-late-fill.evm.json" "$out/custody-double-refund.evm.json"
 ```
+
+## 运行金库检查
+
+用 Lean 4 建模金库存款、赎回、异步领取和撤销，并用合约调用与回执核对份额账目。利息、费用和高水位采用单独声明的模型策略，超出 ERC 接口本身的要求。
+
+```sh
+lake build
+lake exe vault examples/multi.json
+lake exe vault examples/multi.evm.json
+lake exe vault examples/quotes.json
+lake exe vault examples/batch.json
+lake exe vault examples/cancellation.json
+scripts/check.sh
+```
+
+可用 Elan 安装 Lean，无外部 Lean 依赖。`.lake/build/bin/vault` 不传文件时逐行读取 JSON。
+`async` 模式遇到非法转换时退出 0，返回 `valid:false`、从零起算的失败位置和上一个合法状态。参数或语法错误退出 2。
 
 ## 计息、管理费与高水位
 

@@ -1,39 +1,32 @@
 # Lean ERC Vaults
 
-[中文说明](README.zh-CN.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
+Reconcile vault shares, fees, withdrawals and cancellations with recorded contract calls and token transfers.
 
-Model vault deposits, redemptions, asynchronous claims and cancellations in Lean 4. Check share accounting against recorded contract calls and receipts. Interest, fees and high-water marks follow explicit model policies beyond the ERC interfaces.
+[中文说明](README.zh-CN.md) · [Vault CLI](#run-the-vault-checks) · [Replay a proof](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-erc-vaults) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
 
-[Replay a proof](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-erc-vaults)
+> **The vault reported a refund of 20. The receiver got 40. Both token supplies still balanced.**
 
-## Run the vault checks
-
-```sh
-lake build
-lake exe vault examples/multi.json
-lake exe vault examples/multi.evm.json
-lake exe vault examples/quotes.json
-lake exe vault examples/batch.json
-lake exe vault examples/cancellation.json
-scripts/check.sh
-```
-
-Install Elan and Python 3.10+. No external Lean dependencies. With no file,
-`.lake/build/bin/vault` reads JSON lines. In `async`, invalid transitions produce
-`valid:false` with a zero-based index and the last accepted state (exit 0).
-Invalid model parameters or malformed required fields produce an error (exit 2).
+When a cancellation overlaps a partial fill, reconcile each transfer against the refunds the vault approved. In this local EVM experiment a [substitute escrow](tests/custody/Escrow.sol) transfers the same refund twice.
 
 ## Detecting a double refund during partial fills
 
-A controller posts 70 assets and then 30. The vault fills 30. The controller
-requests cancellation, claims 24 shares for 12 of the filled assets, then
-receives a settlement approving another 10 assets for shares and 20 for a
-refund. The next pull should transfer 20 assets. In a [faulty local EVM
-run](examples/custody-double-refund.evm.json) the escrow transfers 20 twice.
-The vault still returns 20 and both tokens' supplies still balance. The
-first eight calls show why a separate refund bound matters. Even after the
-extra transfer, the receiver has only 24 shares and 40 assets, below the
-overall budget of 200 share units.
+With [Lean 4.35.0](lean-toolchain), Lake and Python 3.10+ installed, run these commands offline from the repository root. The Python verifier uses only the standard library. No EVM is needed.
+
+```sh
+lake build
+python3 -S scripts/verify_custody.py examples/custody.evm.json \
+  --verify examples/proofs/custody.lean
+
+# Counterexample, expected exit 1
+python3 -S scripts/verify_custody.py examples/custody-double-refund.evm.json \
+  --verify examples/proofs/custody-double-refund.lean
+```
+
+The [original run](examples/custody.evm.json) exits 0 with `prefixes` equal to 22, counting the initial state and 21 calls. The [fault run](examples/custody-double-refund.evm.json) exits 1 with `refund transfer mismatch`. Inspect `steps[7].call.logs`, counting from zero. There are three logs instead of two. The extra ERC-20 `Transfer` brings `receiverAssets` to 40 instead of 20.
+
+Check the escrow before accepting this refund. The controller posted 70 assets and then 30. After the vault filled 30, the controller requested cancellation and claimed 24 shares for 12 of those assets. The next settlement filled another 10 and approved just 20 for refund. Even with the extra transfer, 24 shares plus 40 assets come to only 104 share units. The original 100 assets were worth 200 shares.
+
+In the [refusal certificate](examples/proofs/custody-double-refund.lean), `overpaid` proves that refunds exceeded approved cancellations after eight calls. `violation` uses that counterexample to refute the claim that every prefix satisfies `Balanced`. The table compares the closing amounts in the complete recordings.
 
 | Recording | Fill and refund approved while locked | Final shares received | Final assets refunded |
 | --- | --- | ---: | ---: |
@@ -47,8 +40,9 @@ refund of 40 is collected. The [checker](scripts/verify_custody.py)
 compares the ABI calls, success flags, return or revert bytes, ordered logs
 and twelve getter values before the run and after each call.
 
+### Issue and verify custody certificates
+
 ```sh
-lake build
 out="$(mktemp -d)"
 python3 scripts/verify_custody.py examples/custody.evm.json --write "$out/Proof.lean"
 python3 scripts/verify_custody.py examples/custody.evm.json --verify "$out/Proof.lean"
@@ -88,6 +82,8 @@ The host supplies JSON and ABI decoding, complete observations, deployment
 identity and getter results. The proof covers the record. It gives no
 bytecode equivalence, live-chain, redemption or variable-price guarantee.
 
+### Capture the calls on a local EVM
+
 To recapture all three records, use Node 24 and Git. The runner compiles
 unmodified Centrifuge v3.3.0 AsyncVault and AsyncRequestManager plus
 OpenZeppelin v5.7.0 ERC20Mock tokens on an in-process Cancun EVM. The
@@ -103,6 +99,25 @@ npm run test:custody
 out="$(mktemp -d)"
 node tests/custody/capture.mjs "$out/custody.evm.json" "$out/custody-late-fill.evm.json" "$out/custody-double-refund.evm.json"
 ```
+
+## Run the vault checks
+
+Model vault deposits, redemptions, asynchronous claims and cancellations in Lean 4. Check share accounting against recorded contract calls and receipts. Interest, fees and high-water marks follow explicit model policies beyond the ERC interfaces.
+
+```sh
+lake build
+lake exe vault examples/multi.json
+lake exe vault examples/multi.evm.json
+lake exe vault examples/quotes.json
+lake exe vault examples/batch.json
+lake exe vault examples/cancellation.json
+scripts/check.sh
+```
+
+Elan can install Lean. There are no external Lean dependencies. With no file,
+`.lake/build/bin/vault` reads JSON lines. In `async`, invalid transitions produce
+`valid:false` with a zero-based index and the last accepted state (exit 0).
+Invalid model parameters or malformed required fields produce an error (exit 2).
 
 ## Interest, management fees and high-water marks
 
